@@ -1,7 +1,7 @@
 ---
-title: "Communities API — CRUD for Comunidades"
+title: "Comunidades API — Residential Communities Management"
 sidebarTitle: "Communities"
-description: "Manage residential homeowners communities: list, create, update, and retrieve active member counts. All endpoints require SUPER_ADMIN or ADMIN role."
+description: "Manage residential homeowners communities: list, create, and update records. Write operations require SUPER_ADMIN; community detail is available to ADMIN."
 ---
 
 The Communities API provides full lifecycle management for `Comunidad` resources — the top-level organisational unit of the platform. Every user, fee, and receipt belongs to exactly one community. Most write operations are restricted to the `SUPER_ADMIN` role (platform managers), while read access to an individual community is available to community-level `ADMIN` users as well.

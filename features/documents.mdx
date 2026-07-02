@@ -1,7 +1,7 @@
 ---
-title: "Community Document Storage and Management"
+title: "PDF Document Storage and Management in Comunidades Vecinos"
 sidebarTitle: "Documents"
-description: "Uploading, listing, updating, and deleting community PDF documents, including file-size limits, server storage path, and SUPER_ADMIN cross-community uploads."
+description: "Uploading, listing, updating, and deleting community PDF documents — file-size limits, server storage path, and SUPER_ADMIN cross-community uploads."
 ---
 
 Comunidades Vecinos provides a community-scoped document repository where ADMINs can upload PDF files — meeting minutes, bylaws, insurance policies, contractor quotes — that all residents of the community can view and download. Files are stored directly on the server filesystem, and the database holds the metadata (name, description, upload date, and filename).
@@ -32,7 +32,7 @@ Comunidades Vecinos provides a community-scoped document repository where ADMINs
 
 Files are saved to the directory configured by the `app.upload.dir` property. The default value is:
 
-```
+```text
 /var/www/comunidades/documents/
 ```
 
@@ -52,7 +52,7 @@ Authorization: Bearer <admin_token>
 Content-Type: multipart/form-data
 ```
 
-```
+```text
 nombre=Acta Junta General Junio 2025
 descripcion=Acta de la junta ordinaria celebrada el 10 de junio de 2025
 archivo=<binary PDF>

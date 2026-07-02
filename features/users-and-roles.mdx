@@ -1,5 +1,5 @@
 ---
-title: "User Management and Role-Based Access Control"
+title: "Users, Roles, and Access Control in Comunidades Vecinos"
 sidebarTitle: "Users & Roles"
 description: "Overview of the three platform roles — USER, ADMIN, and SUPER_ADMIN — plus soft-delete, the first-login password flow, and the coeficiente field."
 ---
@@ -96,7 +96,7 @@ When an ADMIN creates a new user, the account is created with `cambiarPass = tru
     Content-Type: application/json
     ```
 
-    The community is automatically assigned from the JWT — do **not** include it in the request body. Returns `409 Conflict` if the email or DNI already exists.
+    The community is automatically assigned from the JWT — do **not** include it in the request body. Returns `409 Conflict` if a user with the same DNI already exists. The `rol` field is always set to `USER` by the service layer regardless of the value provided.
 
     ```json
     {
@@ -106,7 +106,6 @@ When an ADMIN creates a new user, the account is created with `cambiarPass = tru
       "puerta": "3B",
       "telefono": "600123456",
       "email": "maria.garcia@example.com",
-      "rol": "USER",
       "coeficiente": 8.5
     }
     ```
@@ -187,12 +186,12 @@ The backend generates a new temporary password, sends it to the user's registere
 
 Each resident's `coeficiente` value represents their ownership share of the community as a percentage. This number is used directly by the fee-generation logic: when a new ORDINARIA or EXTRAORDINARIA fee is created, each resident's receipt amount is calculated as:
 
-```
+```text
 importe_recibo = importe_cuota × coeficiente / 100
 ```
 
 Users with a `null` or zero `coeficiente` are skipped during automatic receipt generation. This typically applies to commercial units or common-area entries that are not billed.
 
 <Warning>
-  Deleting a user via `DELETE /api/usuarios/{idUsuario}` does **not** remove the database record. It performs a **soft delete** by setting `estado = false`. Inactive users cannot log in. Their existing receipts, movements, and document references are preserved for financial integrity. To reactivate a user, call `PUT /api/usuarios/admin/{id}` and set `"estado": true`.
+  Deleting a user via `DELETE /api/usuarios/{idUsuario}` does **not** remove the database record. It performs a **soft delete** by setting `estado = false` and resetting `coeficiente` to `0.0`, which prevents them from being included in future receipt generation. Inactive users cannot log in. Their existing receipts, movements, and document references are preserved for financial integrity. To reactivate a user, call `PUT /api/usuarios/admin/{id}` and restore the appropriate `estado` and `coeficiente` values.
 </Warning>

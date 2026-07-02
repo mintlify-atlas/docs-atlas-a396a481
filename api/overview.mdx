@@ -1,7 +1,7 @@
 ---
-title: "Comunidades Vecinos REST API Reference"
+title: "Comunidades Vecinos REST API — Complete Reference"
 sidebarTitle: "Overview"
-description: "REST API for managing residential communities in Spain. Base URL: http://localhost:8081. All endpoints require a Bearer JWT except POST /api/login. Swagger UI included."
+description: "REST API for managing residential communities. Base URL: http://localhost:8081. All endpoints need a Bearer JWT except the three public paths."
 ---
 
 The Comunidades Vecinos API is a Spring Boot REST service that powers the full lifecycle of a residential homeowners community — from user and fee management to document uploads and financial movements. Every resource is exposed under the `/api` prefix at `http://localhost:8081` (the port is configurable via the `server.port` property in `application.properties`). All responses use JSON, and all state is kept in the database — the server itself is completely stateless.
@@ -34,11 +34,11 @@ Tokens are obtained by calling `POST /api/login`. The server validates the token
 
 ### Public endpoints (no token required)
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `POST` | `/api/login` | Obtain a JWT token |
-| `GET` | `/swagger-ui/**` | Interactive API documentation UI |
-| `GET` | `/v3/api-docs/**` | OpenAPI 3 specification (JSON) |
+| Path | Purpose |
+|------|---------|
+| `/api/login` | Obtain a JWT token (`POST`) |
+| `/swagger-ui/**` | Interactive API documentation UI |
+| `/v3/api-docs/**` | OpenAPI 3 specification (JSON) |
 
 <Note>
   The API uses `SessionCreationPolicy.STATELESS` — no cookies and no server-side session are ever created. Every single request must carry its own JWT.
@@ -89,7 +89,7 @@ All endpoints return `application/json` bodies, with the single exception of `PO
 
 ## Role permissions
 
-The API enforces three roles — `USER`, `ADMIN`, and `SUPER_ADMIN` — plus a transitional `PRE_AUTH` role for users who have not yet changed their initial password. The table below summarises the general permission level each role holds over each endpoint group.
+The API enforces three roles — `USER`, `ADMIN`, and `SUPER_ADMIN`. The table below summarises the general permission level each role holds over each endpoint group.
 
 | Endpoint group | USER | ADMIN | SUPER\_ADMIN |
 |---|---|---|---|

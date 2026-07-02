@@ -1,5 +1,5 @@
 ---
-title: "Fee Collection and Receipt Tracking"
+title: "Fee Collection and Receipt Tracking in Comunidades Vecinos"
 sidebarTitle: "Fees & Receipts"
 description: "How cuotas (fees) are created and how the platform automatically generates, tracks, and reports recibos (receipts) for every active community resident."
 ---
@@ -47,12 +47,12 @@ The `TipoCuota` enum defines three kinds of fees:
 
 ## Receipt States
 
-```
+```text
 PENDIENTE  ──(admin marks as paid)──►  PAGADO
 ```
 
 <Info>
-  Marking a receipt as `PAGADO` automatically triggers the creation of an `INGRESO` financial movement linked to that receipt. See [Finances](/features/finances) for details on how this feeds the community ledger.
+  Receipts are marked as `PAGADO` when an ADMIN creates an `INGRESO` financial movement and links it to a receipt. The movement service calls `marcarPagado` on the receipt at save time. See [Finances](/features/finances) for details on how this feeds the community ledger.
 </Info>
 
 ## How Receipt Generation Works
@@ -80,7 +80,7 @@ PENDIENTE  ──(admin marks as paid)──►  PAGADO
   <Step title="Backend calculates per-resident amounts">
     For `ORDINARIA` and `EXTRAORDINARIA` fees, the service iterates over all active users in the community. Any user with a `null` or zero `coeficiente` is skipped. Each receipt's `importe` is:
 
-    ```
+    ```text
     importe_recibo = importe_cuota × coeficiente / 100
     ```
 

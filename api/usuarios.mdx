@@ -1,7 +1,7 @@
 ---
-title: "Users API — Account and Profile Management"
+title: "Usuarios API — User Account and Profile Management"
 sidebarTitle: "Users"
-description: "Create, retrieve, update, and soft-delete resident user accounts. Includes profile self-service and password change endpoints for all roles."
+description: "Create, retrieve, update, and soft-delete resident user accounts. Supports self-service profile edits and secure password changes for all user roles."
 ---
 
 The Users API manages `Usuario` records — the residents, admins, and platform managers who interact with the system. The API supports role-based scoping: `SUPER_ADMIN` users can list all accounts across the platform, while `ADMIN` users operate within their own community (derived automatically from their JWT). Regular `USER` accounts can read and update their own profile and change their password.

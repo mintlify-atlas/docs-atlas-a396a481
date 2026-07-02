@@ -8,7 +8,7 @@ Comunidades Vecinos is structured as a classic two-tier web application. A state
 
 ## System overview
 
-```
+```text
 ┌─────────────────────────────────┐          ┌──────────────────────────────────┐
 │        React 19 SPA             │          │     Spring Boot 4 REST API       │
 │  Vite 8 dev server (:5173)      │  HTTP    │  Embedded Tomcat (:8081)         │
@@ -133,7 +133,7 @@ All HTTP communication is handled through dedicated service modules (e.g., `auth
 
 ## Data model
 
-The application domain consists of six primary entities persisted to MariaDB via Spring Data JPA. Relationships are managed as JPA associations (`@ManyToOne`, `@OneToMany`) rather than raw foreign key columns, giving the service layer full object-graph traversal.
+The application domain consists of eight primary entities persisted to MariaDB via Spring Data JPA. Relationships are managed as JPA associations (`@ManyToOne`, `@OneToMany`) rather than raw foreign key columns, giving the service layer full object-graph traversal.
 
 ### `Comunidad`
 The root aggregate. Every other entity is scoped to a community.
@@ -234,24 +234,40 @@ A community document (PDF, minutes, regulations) stored on disk, with metadata p
 | `fecha` | `TIMESTAMP` | Upload or last-modified timestamp. |
 | `documento` | `VARCHAR` | Filename / path on the server file system. |
 
+### `Comentario`
+A threaded comment attached to a publication. Supports optional image attachments and a moderation flag.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id_comentario` | `BIGINT` (PK) | Auto-generated identity. |
+| `id_publicacion` | `BIGINT` (FK → `Publicacion`) | The publication this comment belongs to. |
+| `id_usuario` | `BIGINT` (FK → `Usuario`) | Author of the comment. |
+| `texto` | `VARCHAR` | Comment body text. |
+| `fecha` | `TIMESTAMP` | Set automatically on insert; not updatable. |
+| `imagen` | `VARCHAR` | Path to an optional attached image. |
+| `moderado` | `BOOLEAN` | Moderation flag set by ADMIN (default `false`). |
+
 ### Entity relationship summary
 
-```
-Comunidad ◄─── Usuario (ManyToOne)
-Comunidad ◄─── Cuota (ManyToOne)
-Comunidad ◄─── Documento (ManyToOne)
-Comunidad ◄─── Publicacion (ManyToOne)
-Comunidad ◄─── Recibo (ManyToOne)
-Comunidad ◄─── Movimiento (ManyToOne)
+```text
+Comunidad   ◄─── Usuario (ManyToOne)
+Comunidad   ◄─── Cuota (ManyToOne)
+Comunidad   ◄─── Documento (ManyToOne)
+Comunidad   ◄─── Publicacion (ManyToOne)
+Comunidad   ◄─── Recibo (ManyToOne)
+Comunidad   ◄─── Movimiento (ManyToOne)
 
-Cuota     ◄─── Recibo (ManyToOne)
-Usuario   ◄─── Recibo (ManyToOne)
+Cuota       ◄─── Recibo (ManyToOne)
+Usuario     ◄─── Recibo (ManyToOne)
 
-Recibo    ◄─── Movimiento (ManyToOne, nullable)
-Usuario   ◄─── Movimiento (ManyToOne, nullable)
+Recibo      ◄─── Movimiento (ManyToOne, nullable)
+Usuario     ◄─── Movimiento (ManyToOne, nullable)
 
-Usuario   ◄─── Publicacion (ManyToOne)
-Documento ◄─── Publicacion (ManyToOne, nullable)
+Usuario     ◄─── Publicacion (ManyToOne)
+Documento   ◄─── Publicacion (ManyToOne, nullable)
+
+Publicacion ◄─── Comentario (ManyToOne)
+Usuario     ◄─── Comentario (ManyToOne)
 ```
 
 ---
@@ -264,7 +280,7 @@ The backend issues no HTTP sessions. On successful `POST /api/login`, `AuthContr
 
 Subsequent requests must include:
 
-```
+```http
 Authorization: Bearer <token>
 ```
 

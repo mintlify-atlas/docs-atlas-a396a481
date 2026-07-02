@@ -1,7 +1,7 @@
 ---
-title: "Authenticate with the Comunidades Vecinos API"
+title: "Authenticate with the Comunidades Vecinos REST API"
 sidebarTitle: "Authentication"
-description: "Learn how to obtain a JWT via POST /api/login, embed it in subsequent requests, and understand the claims, roles, and first-login password-change flow."
+description: "Learn how to obtain a JWT via POST /api/login, attach it to requests with the Bearer scheme, and understand the token claims and role values."
 ---
 
 The Comunidades Vecinos API uses **JSON Web Tokens (JWT)** signed with HMAC-SHA256. Authentication is entirely stateless: the server never stores session data, and every request is authorised solely by verifying the signature and claims embedded in the token. You obtain a token by posting credentials to `POST /api/login`, then attach that token to all subsequent requests via the `Authorization` header.
@@ -63,7 +63,7 @@ curl http://localhost:8081/api/usuarios/me \
   -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
 ```
 
-The backend extracts the token from the header, verifies its signature against the `JWT_SECRET` environment variable, checks the expiry date, and loads the identity from the embedded claims — all without touching the database.
+The backend extracts the token from the header, verifies its signature against the configured secret key, checks the expiry date, and loads the identity from the embedded claims — all without touching the database.
 
 ---
 
@@ -82,12 +82,11 @@ Every token issued by the API carries the following claims in its payload:
 
 ### Role values
 
-| Role string | Enum constant | Description |
-|-------------|---------------|-------------|
-| `ROLE_USER` | `USER` | Regular resident (vecino). |
-| `ROLE_ADMIN` | `ADMIN` | Community administrator (e.g. president, treasurer). |
-| `ROLE_SUPER_ADMIN` | `SUPER_ADMIN` | Platform manager with access across all communities. |
-| `ROLE_PRE_AUTH` | *(transitional)* | Assigned on first login; grants access only to `PATCH /api/usuarios/pass`. |
+| `rol` claim value | Description |
+|-------------------|-------------|
+| `USER` | Regular resident (vecino). |
+| `ADMIN` | Community administrator (e.g. president, treasurer). |
+| `SUPER_ADMIN` | Platform manager with access across all communities. |
 
 <Note>
   The backend reads `idUsuario`, `idComunidad`, and `rol` directly from the JWT claims on every request. There is **no secondary database call** to look up the user's identity during authentication filter processing.
@@ -97,23 +96,23 @@ Every token issued by the API carries the following claims in its payload:
 
 ## First-login password change
 
-When an administrator creates a new user account, the system sets `cambiarPass = true` on that user record. Until the user changes their password, the JWT they receive from `/api/login` carries the role `ROLE_PRE_AUTH` instead of their real role.
-
-<Steps>
-  <Step title="Log in with temporary credentials">
-    Call `POST /api/login` with the credentials provided by the administrator. You will receive a token with `rol: ROLE_PRE_AUTH`.
-  </Step>
-  <Step title="Change your password">
-    Call `PATCH /api/usuarios/pass` with the `Authorization: Bearer <token>` header and supply a new password in the request body. This is the **only** endpoint accessible with a `ROLE_PRE_AUTH` token — all others return `403 Forbidden`.
-  </Step>
-  <Step title="Log in again">
-    After a successful password change, `cambiarPass` is set to `false` and the user is assigned their permanent role. Log in again with `POST /api/login` to receive a token carrying the full role (`ROLE_USER`, `ROLE_ADMIN`, or `ROLE_SUPER_ADMIN`).
-  </Step>
-</Steps>
+Every new user account is created with `cambiarPass = true`. Until the user changes their password, the `getAuthorities()` method on the `Usuario` entity returns `ROLE_PRE_AUTH` instead of their actual role — regardless of what role the database record holds.
 
 <Warning>
-  Until the first-login password change is completed, the user **cannot access any feature of the application**. All API calls — except `PATCH /api/usuarios/pass` — will return `403 Forbidden` while the token holds `ROLE_PRE_AUTH`.
+  A token issued for a user with `cambiarPass = true` carries `ROLE_PRE_AUTH`. The Spring Security method-level `@PreAuthorize` checks on all endpoints except `PATCH /api/usuarios/pass` will reject these requests with `403 Forbidden`. The user **cannot use any feature** until they complete the password change.
 </Warning>
+
+<Steps>
+  <Step title="First login">
+    The user calls `POST /api/login` with their temporary credentials. The response is a valid JWT — but with `ROLE_PRE_AUTH` embedded in the `rol` claim.
+  </Step>
+  <Step title="Change password">
+    The user immediately calls `PATCH /api/usuarios/pass` with `oldPassword` (the temporary one) and `newPassword`. The backend sets `cambiarPass = false` and saves the record.
+  </Step>
+  <Step title="Re-login for full access">
+    The user calls `POST /api/login` again. This time, `cambiarPass` is `false`, so `getAuthorities()` returns the real role (`ROLE_USER`, `ROLE_ADMIN`, or `ROLE_SUPER_ADMIN`). All endpoints are now accessible according to the user's actual role.
+  </Step>
+</Steps>
 
 ---
 

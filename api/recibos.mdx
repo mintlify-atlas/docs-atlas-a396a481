@@ -1,7 +1,7 @@
 ---
-title: "Receipts API — Tracking Fee Payments"
+title: "Recibos API — Automated Fee Payment Receipt Tracking"
 sidebarTitle: "Receipts"
-description: "Query auto-generated payment receipts per user, community, or fee. Includes delinquency lists and per-user pending balance lookups for admins."
+description: "Query auto-generated payment receipts (recibos) by user, community, or fee. Includes delinquency lists and per-user pending balance views for admins."
 ---
 
 The Receipts API exposes read-only access to `Recibo` (receipt) records. Receipts are **created automatically** by the system whenever a new `Cuota` (fee) is saved — one receipt is generated per active user in the community (or for a single user when the fee type is `INDIVIDUAL`). There is no `POST` endpoint for manually creating receipts through this API.

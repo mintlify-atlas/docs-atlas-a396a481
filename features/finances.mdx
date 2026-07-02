@@ -1,7 +1,7 @@
 ---
-title: "Community Financial Movements and Ledger"
+title: "Community Financial Movements and Ledger Management"
 sidebarTitle: "Finances"
-description: "How GASTO and INGRESO movements build the community ledger, automatic movement creation on receipt payment, and who can read or create financial records."
+description: "How GASTO and INGRESO movements build the community ledger, how INGRESO movements mark receipts as paid, and who can read or create financial records."
 ---
 
 The financial ledger in Comunidades Vecinos is built from `Movimiento` records. Every euro that enters or leaves the community is captured as a movement with a type, a date, an amount, and an optional link to the resident and receipt that originated it. The ledger is append-only: movements can be created but never deleted, which preserves a complete and tamper-proof financial history.
@@ -12,7 +12,7 @@ The `TipoMovimiento` enum contains two values:
 
 <CardGroup cols={2}>
   <Card title="INGRESO" icon="arrow-trend-up">
-    **Income.** Recorded automatically when a receipt is marked as paid. The movement is linked to both the payer (`usuario`) and the original receipt (`recibo`). Can also be created manually by an ADMIN for non-receipt income such as grants or room rentals.
+    **Income.** Created by an ADMIN to record a payment. When the movement includes a `recibo` reference, the service automatically marks that receipt as `PAGADO`. Can also be created without a receipt for non-fee income such as grants or room rentals.
   </Card>
   <Card title="GASTO" icon="arrow-trend-down">
     **Expense.** Created manually by an ADMIN to record community expenditure — maintenance work, cleaning services, insurance premiums, utilities, etc. The `usuario` and `recibo` fields are `null` for expense movements.
@@ -32,22 +32,21 @@ The `TipoMovimiento` enum contains two values:
 | `tipo` | `tipo` | `TipoMovimiento` enum | `GASTO` or `INGRESO` |
 | `recibo` | `id_recibo` (FK, nullable) | `Recibo` | The receipt that originated this movement, if any |
 
-## Automatic Movement Creation
+## Linking a Receipt Payment to a Movement
 
-When a receipt is marked as paid, the system automatically creates an `INGRESO` movement linking the payer and the original receipt. This means the community ledger is updated in real time without any manual ADMIN intervention for regular fee collection.
+When an ADMIN records an `INGRESO` movement and includes a `recibo` reference in the request body, the service automatically marks that receipt as `PAGADO`. This means the community ledger and the receipt status are kept in sync: creating the movement is the single action that records both the income and the payment.
 
-```
-Receipt PENDIENTE
-    │
-    │  (admin marks as paid)
+```text
+ADMIN creates INGRESO Movimiento
+    │  (with recibo reference in body)
     ▼
-Receipt PAGADO ──────────────► INGRESO Movimiento created
-                                  • nombre: "Pago cuota: <fee name>"
-                                  • usuario: <payer>
-                                  • recibo: <receipt>
-                                  • importe: <receipt amount>
-                                  • fecha: <today>
+Movimiento saved ──────────────► Receipt marked PAGADO
+                                    via reciboService.marcarPagado()
 ```
+
+<Note>
+  Only movements of type `INGRESO` may carry a `recibo` reference. Attempting to attach a receipt to a `GASTO` movement returns `400 Bad Request` from the service layer.
+</Note>
 
 ## Manual Expense Entry
 

@@ -1,5 +1,5 @@
 ---
-title: "Managing Communities in Comunidades Vecinos"
+title: "Residential Community Management in Comunidades Vecinos"
 sidebarTitle: "Communities"
 description: "How SUPER_ADMIN creates, updates, and monitors residential communities, including the multi-tenant isolation model and the active-user summary endpoint."
 ---
@@ -149,5 +149,5 @@ All community endpoints live under `/api/comunidades`. Only **SUPER_ADMIN** user
 </CardGroup>
 
 <Note>
-  Community deletion is not yet implemented in the current version. The frontend shows a delete button but it is guarded: communities with active users (`usuarios > 0`) cannot be removed, and the backend endpoint is pending implementation.
+  Community deletion is not yet implemented in the current version. No `DELETE /api/comunidades` endpoint exists in the backend; communities cannot be removed through the API.
 </Note>
