@@ -1,0 +1,191 @@
+---
+title: "Fee Collection and Receipt Tracking"
+sidebarTitle: "Fees & Receipts"
+description: "How cuotas (fees) are created and how the platform automatically generates, tracks, and reports recibos (receipts) for every active community resident."
+---
+
+Fee management sits at the heart of Comunidades Vecinos. When an ADMIN creates a fee (`Cuota`), the platform automatically generates individual receipts (`Recibo`) for every active resident in the community, applying each resident's ownership share (`coeficiente`) to calculate the exact amount due. This eliminates manual data entry and ensures every resident always has a corresponding payment record.
+
+## Fee Types
+
+The `TipoCuota` enum defines three kinds of fees:
+
+<CardGroup cols={3}>
+  <Card title="ORDINARIA" icon="rotate">
+    **Regular recurring fee.** Used for monthly or quarterly community charges that apply to all residents equally in proportion to their `coeficiente`. Example: monthly maintenance contribution.
+  </Card>
+  <Card title="EXTRAORDINARIA" icon="triangle-exclamation">
+    **One-time special assessment.** Applied to the whole community for unplanned expenses such as a major repair or emergency fund top-up. Receipts are still generated for every active resident based on their `coeficiente`.
+  </Card>
+  <Card title="INDIVIDUAL" icon="user">
+    **Single-resident charge.** Assigned to one specific user, bypassing the community-wide distribution. The full `importe` of the fee is assigned to that resident (equivalent to a `coeficiente` of 100%). Requires the `?idUsuario=` query parameter on creation.
+  </Card>
+</CardGroup>
+
+## The Cuota Entity
+
+| Field | Column | Type | Description |
+|---|---|---|---|
+| `id` | `id_cuota` | `Long` (auto) | Primary key |
+| `nombre` | `nombre` | `String` | Descriptive name of the fee |
+| `fechaEmision` | `fecha_emision` | `LocalDate` | Date the fee was issued |
+| `fechaVencimiento` | `fecha_vencimiento` | `LocalDate` | Payment due date |
+| `importe` | `importe_total` | `BigDecimal` | Total fee amount in euros |
+| `tipo` | `tipo` | `TipoCuota` enum | `ORDINARIA`, `EXTRAORDINARIA`, or `INDIVIDUAL` |
+| `comunidad` | `id_comunidad` (FK) | `Comunidad` | The community this fee belongs to |
+
+## The Recibo Entity
+
+| Field | Column | Type | Description |
+|---|---|---|---|
+| `id` | `id_recibo` | `Long` (auto) | Primary key |
+| `cuota` | `id_cuota` (FK) | `Cuota` | The fee this receipt belongs to |
+| `comunidad` | `id_comunidad` (FK) | `Comunidad` | The community |
+| `usuario` | `id_usuario` (FK) | `Usuario` | The resident charged |
+| `importe` | `importe` | `BigDecimal` | Amount due from this specific resident |
+| `estadoRecibo` | `estado` | `EstadoRecibo` enum | `PENDIENTE` or `PAGADO` |
+
+## Receipt States
+
+```
+PENDIENTE  ──(admin marks as paid)──►  PAGADO
+```
+
+<Info>
+  Marking a receipt as `PAGADO` automatically triggers the creation of an `INGRESO` financial movement linked to that receipt. See [Finances](/features/finances) for details on how this feeds the community ledger.
+</Info>
+
+## How Receipt Generation Works
+
+<Steps>
+  <Step title="Admin creates a fee">
+    The ADMIN calls `POST /api/cuotas` with the fee details. For `INDIVIDUAL` fees, the target user ID is passed as `?idUsuario={id}`.
+
+    ```http
+    POST /api/cuotas?idUsuario=12
+    Authorization: Bearer <admin_token>
+    Content-Type: application/json
+    ```
+
+    ```json
+    {
+      "nombre": "Derrama ascensor julio 2025",
+      "fechaEmision": "2025-07-01",
+      "fechaVencimiento": "2025-07-31",
+      "importe": 2400.00,
+      "tipo": "EXTRAORDINARIA"
+    }
+    ```
+  </Step>
+  <Step title="Backend calculates per-resident amounts">
+    For `ORDINARIA` and `EXTRAORDINARIA` fees, the service iterates over all active users in the community. Any user with a `null` or zero `coeficiente` is skipped. Each receipt's `importe` is:
+
+    ```
+    importe_recibo = importe_cuota × coeficiente / 100
+    ```
+
+    For an `INDIVIDUAL` fee, `coeficiente` is treated as `100`, so the receipt amount equals the full `importe` of the fee.
+  </Step>
+  <Step title="Receipts are persisted">
+    One `Recibo` record is saved per eligible resident, with `estadoRecibo = PENDIENTE`. The receipts are immediately visible to the ADMIN and to each individual resident.
+  </Step>
+</Steps>
+
+### Example: fee for a 3-resident community
+
+```json
+// POST /api/cuotas — creating an ORDINARIA fee of €300
+{
+  "nombre": "Cuota ordinaria junio 2025",
+  "fechaEmision": "2025-06-01",
+  "fechaVencimiento": "2025-06-30",
+  "importe": 300.00,
+  "tipo": "ORDINARIA"
+}
+```
+
+Automatically generated receipts:
+
+| Resident | `coeficiente` | Receipt `importe` | State |
+|---|---|---|---|
+| María García (3B) | 35.0 | 105.00 € | PENDIENTE |
+| Carlos Ruiz (1A) | 40.0 | 120.00 € | PENDIENTE |
+| Ana Torres (2C) | 25.0 | 75.00 € | PENDIENTE |
+
+## Querying Receipts
+
+<Tabs>
+  <Tab title="My receipts (USER)">
+    ```http
+    GET /api/recibos/me
+    Authorization: Bearer <user_token>
+    ```
+
+    Returns all receipts for the authenticated user, regardless of state. Available to `USER` and `ADMIN`. The frontend `RecibosPage` uses this endpoint to display the resident's payment history and outstanding balance.
+  </Tab>
+  <Tab title="All community receipts">
+    ```http
+    GET /api/recibos/comunidad
+    Authorization: Bearer <admin_token>
+    ```
+
+    Returns every receipt for the ADMIN's community. Restricted to `ADMIN`.
+  </Tab>
+  <Tab title="Delinquency report">
+    ```http
+    GET /api/recibos/comunidad/morosos
+    Authorization: Bearer <admin_token>
+    ```
+
+    Returns all `PENDIENTE` receipts whose `fechaVencimiento` is in the past — i.e., overdue payments. This is the primary delinquency report available to the ADMIN.
+
+    ```json
+    [
+      {
+        "id": 47,
+        "cuota": {
+          "nombre": "Cuota ordinaria marzo 2025",
+          "fechaVencimiento": "2025-03-31"
+        },
+        "usuario": {
+          "nombre": "Carlos",
+          "apellidos": "Ruiz Martínez"
+        },
+        "importe": 120.00,
+        "estadoRecibo": "PENDIENTE"
+      }
+    ]
+    ```
+  </Tab>
+  <Tab title="By fee">
+    ```http
+    GET /api/recibos/cuota/{idCuota}
+    Authorization: Bearer <admin_token>
+    ```
+
+    Returns all receipts for a specific fee, scoped to the ADMIN's community. The `CuotasPage` frontend uses this with lazy-loading to show each fee's collection progress inline.
+  </Tab>
+  <Tab title="Pending by user">
+    ```http
+    GET /api/recibos/usuario/{idUsuario}/pendientes
+    Authorization: Bearer <admin_token>
+    ```
+
+    Returns only `PENDIENTE` receipts for a specific resident within the ADMIN's community.
+  </Tab>
+</Tabs>
+
+## Fee Lifecycle and Constraints
+
+<CardGroup cols={2}>
+  <Card title="Modifying a fee" icon="pen-to-square">
+    Fees can be updated via `PUT /api/cuotas/{id}`. If the `importe` changes, the service automatically **deletes all existing receipts** for that fee and regenerates them with the new amount. Modifications are blocked if any receipt has already been linked to a financial movement (i.e., at least one payment has been recorded).
+  </Card>
+  <Card title="Deleting a fee" icon="trash">
+    `DELETE /api/cuotas/{id}` deletes the fee and all its associated receipts. Deletion is blocked if any movement references a receipt from that fee, preserving financial history integrity.
+  </Card>
+</CardGroup>
+
+<Warning>
+  A fee cannot be modified or deleted once any of its receipts has been marked as paid and a corresponding financial movement exists. This safeguard prevents retroactive changes to the community's accounting ledger.
+</Warning>

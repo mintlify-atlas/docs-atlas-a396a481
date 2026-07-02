@@ -1,0 +1,287 @@
+---
+title: "Documents API — Community PDF Upload and Management"
+sidebarTitle: "Documents"
+description: "Upload, list, update, and delete PDF documents for a residential community. Files are stored server-side; only PDF format is accepted, up to 15 MB."
+---
+
+The Documents API lets community administrators publish official PDFs — such as meeting minutes, regulations, or financial reports — and make them available to all residents. Files are stored on the server filesystem at the path configured by the `app.upload.dir` property. Each `Documento` record keeps a reference to the stored file path alongside its human-readable metadata.
+
+<Warning>
+  Only `application/pdf` files are accepted. Uploads of any other content type are rejected with `400 Bad Request`. Maximum file size is **15 MB**.
+</Warning>
+
+---
+
+## Data model
+
+<ResponseField name="id" type="Long">
+  Auto-generated primary key for the document record.
+</ResponseField>
+
+<ResponseField name="comunidad" type="Comunidad object">
+  The community this document belongs to. Resolved automatically from the JWT on upload.
+</ResponseField>
+
+<ResponseField name="nombre" type="String">
+  A display name for the document, e.g. `"Actas Junta 2025"`.
+</ResponseField>
+
+<ResponseField name="descripcion" type="String">
+  A short description of the document's contents.
+</ResponseField>
+
+<ResponseField name="fecha" type="String (ISO-8601 datetime)">
+  The timestamp when the document was stored. Set by the database on insert.
+</ResponseField>
+
+<ResponseField name="documento" type="String">
+  The server-side filesystem path where the uploaded PDF file is stored.
+</ResponseField>
+
+### ModifDocumento DTO
+
+Used exclusively for `PATCH` requests. Only the fields listed below can be updated — the file itself cannot be replaced through this endpoint.
+
+<ResponseField name="nombre" type="String">
+  New display name for the document.
+</ResponseField>
+
+<ResponseField name="descripcion" type="String">
+  New description for the document.
+</ResponseField>
+
+---
+
+## Endpoints
+
+### POST /api/documentos
+
+Uploads a new PDF document and creates its metadata record.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+The request must be sent as `multipart/form-data`. The PDF binary is passed via the `archivo` field; document metadata (`nombre`, `descripcion`) is passed as additional form fields.
+
+<Note>
+  A `SUPER_ADMIN` may supply the optional `idComunidadManual` query parameter to upload a document on behalf of any community. An `ADMIN` always uploads to their own JWT community — the `idComunidadManual` parameter is ignored for this role.
+</Note>
+
+**Query parameters**
+
+<ParamField query="idComunidadManual" type="Long">
+  *(SUPER_ADMIN only)* The ID of the target community when uploading on behalf of another community. Ignored for `ADMIN` callers.
+</ParamField>
+
+**Form fields** — `multipart/form-data`
+
+<ParamField body="archivo" type="File" required>
+  The PDF file to upload. Content type must be `application/pdf`. Maximum size: 15 MB.
+</ParamField>
+
+<ParamField body="nombre" type="String">
+  Display name that will be stored in the `Documento` record.
+</ParamField>
+
+<ParamField body="descripcion" type="String">
+  Short description of the document's contents.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Document uploaded and record created successfully |
+| `400 Bad Request` | File is missing, empty, or not a PDF |
+| `500 Internal Server Error` | Unexpected server-side error during file storage |
+
+<ResponseField name="body" type="Documento">
+  The persisted document record, including the server filesystem path in the `documento` field.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST http://localhost:8081/api/documentos \
+  -H 'Authorization: Bearer <token>' \
+  -F 'archivo=@/path/to/actas_2025.pdf;type=application/pdf' \
+  -F 'nombre=Actas Junta 2025' \
+  -F 'descripcion=Actas de la junta ordinaria de 2025'
+```
+
+```json 200 OK
+{
+  "id": 4,
+  "comunidad": { "id": 2 },
+  "nombre": "Actas Junta 2025",
+  "descripcion": "Actas de la junta ordinaria de 2025",
+  "fecha": "2025-03-20T10:45:00",
+  "documento": "/app/uploads/comunidad_2/actas_2025.pdf"
+}
+```
+
+```json 400 Bad Request
+"Solo se permiten PDF"
+```
+</CodeGroup>
+
+---
+
+### GET /api/documentos
+
+Returns all document records for the authenticated user's community.
+
+<Info>
+  **Required role:** `USER`, `ADMIN`, or `SUPER_ADMIN`
+</Info>
+
+The community is resolved from the JWT automatically. A `SUPER_ADMIN` may optionally pass `idComunidadManual` to retrieve documents for a different community.
+
+**Query parameters**
+
+<ParamField query="idComunidadManual" type="Long">
+  *(SUPER_ADMIN only)* Override the JWT community and return documents for the specified community ID instead.
+</ParamField>
+
+**Response**
+
+<ResponseField name="body" type="List<Documento>">
+  An array of document records belonging to the resolved community.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/documentos \
+  -H 'Authorization: Bearer <token>'
+```
+
+```bash cURL — SUPER_ADMIN for another community
+curl -X GET 'http://localhost:8081/api/documentos?idComunidadManual=5' \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+[
+  {
+    "id": 1,
+    "comunidad": { "id": 2 },
+    "nombre": "Reglamento interno",
+    "descripcion": "Normas de convivencia de la comunidad",
+    "fecha": "2024-09-01T09:00:00",
+    "documento": "/app/uploads/comunidad_2/reglamento.pdf"
+  },
+  {
+    "id": 4,
+    "comunidad": { "id": 2 },
+    "nombre": "Actas Junta 2025",
+    "descripcion": "Actas de la junta ordinaria de 2025",
+    "fecha": "2025-03-20T10:45:00",
+    "documento": "/app/uploads/comunidad_2/actas_2025.pdf"
+  }
+]
+```
+</CodeGroup>
+
+---
+
+### PATCH /api/documentos/\{id\}
+
+Updates the metadata (`nombre` and/or `descripcion`) of an existing document. The underlying PDF file is **not** replaced by this operation.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+Send a JSON body containing only the fields you want to change. Both fields are optional — omit any field you do not wish to update.
+
+**Path parameters**
+
+<ParamField path="id" type="Long" required>
+  The ID of the document record to update.
+</ParamField>
+
+**Request body** — `application/json`
+
+<ParamField body="nombre" type="String">
+  New display name for the document.
+</ParamField>
+
+<ParamField body="descripcion" type="String">
+  New description for the document.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Metadata updated and updated record returned |
+| `404 Not Found` | No document found with the given ID |
+
+<ResponseField name="body" type="Documento">
+  The full updated document record after applying the patch.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH http://localhost:8081/api/documentos/4 \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"Actas Junta Ordinaria 2025","descripcion":"Versión corregida de las actas"}'
+```
+
+```json Request body
+{
+  "nombre": "Actas Junta Ordinaria 2025",
+  "descripcion": "Versión corregida de las actas"
+}
+```
+
+```json 200 OK
+{
+  "id": 4,
+  "comunidad": { "id": 2 },
+  "nombre": "Actas Junta Ordinaria 2025",
+  "descripcion": "Versión corregida de las actas",
+  "fecha": "2025-03-20T10:45:00",
+  "documento": "/app/uploads/comunidad_2/actas_2025.pdf"
+}
+```
+</CodeGroup>
+
+---
+
+### DELETE /api/documentos/\{id\}
+
+Deletes a document record and its associated file from the server filesystem.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+<Warning>
+  This action is **irreversible**. Both the database record and the stored PDF file are permanently removed.
+</Warning>
+
+**Path parameters**
+
+<ParamField path="id" type="Long" required>
+  The ID of the document to delete.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Document and file deleted successfully |
+| `404 Not Found` | No document found with the given ID |
+
+<CodeGroup>
+```bash cURL
+curl -X DELETE http://localhost:8081/api/documentos/4 \
+  -H 'Authorization: Bearer <token>'
+```
+
+```text 200 OK
+eliminado
+```
+</CodeGroup>

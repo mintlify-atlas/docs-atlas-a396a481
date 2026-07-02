@@ -1,0 +1,507 @@
+---
+title: "Users API — Account and Profile Management"
+sidebarTitle: "Users"
+description: "Create, retrieve, update, and soft-delete resident user accounts. Includes profile self-service and password change endpoints for all roles."
+---
+
+The Users API manages `Usuario` records — the residents, admins, and platform managers who interact with the system. The API supports role-based scoping: `SUPER_ADMIN` users can list all accounts across the platform, while `ADMIN` users operate within their own community (derived automatically from their JWT). Regular `USER` accounts can read and update their own profile and change their password.
+
+<Note>
+  The `password` field is **write-only**. It is accepted in `POST` request bodies but is **never returned** in any `GET` response.
+</Note>
+
+All endpoints require a valid JWT Bearer token in the `Authorization` header unless stated otherwise.
+
+---
+
+### GET /api/usuarios
+
+Returns every user registered on the platform, across all communities.
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/usuarios \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Usuario` objects.
+
+<ResponseField name="[].id" type="number">
+  Unique identifier of the user.
+</ResponseField>
+
+<ResponseField name="[].dni" type="string">
+  National identity document number.
+</ResponseField>
+
+<ResponseField name="[].nombre" type="string">
+  First name of the user.
+</ResponseField>
+
+<ResponseField name="[].apellidos" type="string">
+  Surname(s) of the user.
+</ResponseField>
+
+<ResponseField name="[].puerta" type="string">
+  Apartment / door identifier within the building (e.g. `"2B"`).
+</ResponseField>
+
+<ResponseField name="[].telefono" type="string">
+  Contact phone number.
+</ResponseField>
+
+<ResponseField name="[].email" type="string">
+  Email address — used as the login username.
+</ResponseField>
+
+<ResponseField name="[].rol" type="string">
+  Role assigned to the user. One of `USER`, `ADMIN`, or `SUPER_ADMIN`.
+</ResponseField>
+
+<ResponseField name="[].coeficiente" type="number">
+  Ownership coefficient (share of communal expenses) as a decimal (e.g. `0.05` = 5 %).
+</ResponseField>
+
+<ResponseField name="[].estado" type="boolean">
+  `true` if the account is active; `false` if soft-deleted.
+</ResponseField>
+
+<ResponseField name="[].cambiarPass" type="boolean">
+  `true` if the user must change their password on next login.
+</ResponseField>
+
+<ResponseField name="[].comunidad" type="object">
+  The community this user belongs to.
+  <Expandable title="comunidad fields">
+    <ResponseField name="id" type="number">Community identifier.</ResponseField>
+    <ResponseField name="nombre" type="string">Community display name.</ResponseField>
+    <ResponseField name="direccion" type="string">Street address.</ResponseField>
+    <ResponseField name="ciudad" type="string">City.</ResponseField>
+    <ResponseField name="codPostal" type="string">Postal code.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+[
+  {
+    "id": 1,
+    "dni": "12345678A",
+    "nombre": "Ana",
+    "apellidos": "García López",
+    "puerta": "3A",
+    "telefono": "600123456",
+    "email": "ana.garcia@example.com",
+    "rol": "USER",
+    "coeficiente": 0.08,
+    "estado": true,
+    "cambiarPass": false,
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    }
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `SUPER_ADMIN` role. |
+
+---
+
+### GET /api/usuarios/comunidad
+
+Returns all users belonging to the community encoded in the caller's JWT. Useful for admins who need a roster of their own residents.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/usuarios/comunidad \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Usuario` objects (same schema as [GET /api/usuarios](#get-apiusuarios), scoped to the caller's community).
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### GET /api/usuarios/\{idUsuario\}
+
+Retrieves a single user by their numeric `id`.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="idUsuario" type="number" required>
+  The unique identifier of the user to retrieve.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/usuarios/1 \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — a single `Usuario` object (same schema as above).
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — user found and returned. |
+| `404`  | Not Found — no user with that `id` exists. |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### GET /api/usuarios/me
+
+Returns the profile of the currently authenticated user, identified by the email claim in their JWT.
+
+<Info>
+  **Required role:** Any authenticated user (`USER`, `ADMIN`, or `SUPER_ADMIN`)
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/usuarios/me \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — the caller's own `Usuario` object (same schema as above).
+
+```json Example response
+{
+  "id": 5,
+  "dni": "87654321B",
+  "nombre": "Carlos",
+  "apellidos": "Martínez Ruiz",
+  "puerta": "1C",
+  "telefono": "611987654",
+  "email": "carlos.martinez@example.com",
+  "rol": "USER",
+  "coeficiente": 0.05,
+  "estado": true,
+  "cambiarPass": false,
+  "comunidad": {
+    "id": 1,
+    "nombre": "Comunidad Los Pinos",
+    "direccion": "Calle Mayor 10",
+    "ciudad": "Madrid",
+    "codPostal": "28001"
+  }
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — profile returned. |
+| `401`  | Unauthorized — no valid JWT supplied. |
+
+---
+
+### POST /api/usuarios
+
+Creates a new user within the admin's community. The community is derived automatically from the JWT — **do not include a `comunidad` object in the request body**.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+<Warning>
+  The community is taken from the JWT automatically. Any `comunidad` field you include in the request body will be overwritten.
+</Warning>
+
+#### Request body
+
+<ParamField body="dni" type="string" required>
+  National identity document number.
+</ParamField>
+
+<ParamField body="nombre" type="string" required>
+  First name of the user.
+</ParamField>
+
+<ParamField body="apellidos" type="string" required>
+  Surname(s) of the user.
+</ParamField>
+
+<ParamField body="puerta" type="string">
+  Apartment / door identifier (e.g. `"2B"`).
+</ParamField>
+
+<ParamField body="telefono" type="string">
+  Contact phone number.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address — must be unique across the platform.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Initial password (will be BCrypt-encoded before storage). Never returned in responses.
+</ParamField>
+
+<ParamField body="rol" type="string">
+  Role to assign. One of `USER` (default), `ADMIN`, or `SUPER_ADMIN`.
+</ParamField>
+
+<ParamField body="coeficiente" type="number">
+  Ownership coefficient as a decimal (e.g. `0.08`).
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/api/usuarios \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "dni": "12345678A",
+    "nombre": "Ana",
+    "apellidos": "García López",
+    "puerta": "3A",
+    "telefono": "600123456",
+    "email": "ana.garcia@example.com",
+    "password": "SecurePass123!",
+    "rol": "USER",
+    "coeficiente": 0.08
+  }'
+```
+</CodeGroup>
+
+**Response `200 OK`** — the newly created `Usuario` object (password field omitted).
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — user created and returned. |
+| `409`  | Conflict — a user with the given email already exists. |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### PUT /api/usuarios/modificar
+
+Allows a user to update their own profile. The user being modified is identified by the `id` claim in their JWT — no path parameter is needed.
+
+<Info>
+  **Required role:** `USER`, `ADMIN`, or `SUPER_ADMIN`
+</Info>
+
+<Note>
+  This endpoint updates the profile of the **caller** — users cannot modify other accounts via this endpoint. Admins who need to edit another user's record should use [PUT /api/usuarios/admin/\{id\}](#put-apiusuariosadminid).
+</Note>
+
+#### Request body
+
+<ParamField body="nombre" type="string">
+  Updated first name.
+</ParamField>
+
+<ParamField body="apellidos" type="string">
+  Updated surname(s).
+</ParamField>
+
+<ParamField body="puerta" type="string">
+  Updated door / apartment identifier.
+</ParamField>
+
+<ParamField body="telefono" type="string">
+  Updated phone number.
+</ParamField>
+
+<ParamField body="email" type="string">
+  Updated email address.
+</ParamField>
+
+<ParamField body="coeficiente" type="number">
+  Updated ownership coefficient.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X PUT https://api.example.com/api/usuarios/modificar \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Ana",
+    "apellidos": "García Martínez",
+    "telefono": "600999888",
+    "email": "ana.garcia@example.com",
+    "puerta": "3A",
+    "coeficiente": 0.08
+  }'
+```
+</CodeGroup>
+
+**Response `200 OK`** — the updated `Usuario` object.
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — profile updated and returned. |
+| `404`  | Not Found — user from JWT not found (should not occur in normal operation). |
+| `403`  | Forbidden — caller is not authenticated. |
+
+---
+
+### PUT /api/usuarios/admin/\{id\}
+
+Allows an admin to update any user's profile by specifying the target user's `id` in the path.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the user to update.
+</ParamField>
+
+#### Request body
+
+Same fields as [PUT /api/usuarios/modificar](#put-apiusuariosmodificar).
+
+<CodeGroup>
+```bash cURL
+curl -X PUT https://api.example.com/api/usuarios/admin/5 \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Carlos",
+    "apellidos": "Martínez Sanz",
+    "telefono": "611000111",
+    "email": "carlos.martinez@example.com",
+    "puerta": "1C",
+    "coeficiente": 0.05
+  }'
+```
+</CodeGroup>
+
+**Response `200 OK`** — the updated `Usuario` object.
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — user updated and returned. |
+| `404`  | Not Found — no user with that `id` exists. Returns `"Usuario no encontrado."`. |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### DELETE /api/usuarios/\{idUsuario\}
+
+Performs a **soft delete** on a user by setting their `estado` field to `false`. The record is retained in the database and is excluded from active user queries, but no data is permanently destroyed.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="idUsuario" type="number" required>
+  The unique identifier of the user to deactivate.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X DELETE https://api.example.com/api/usuarios/5 \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — user deactivated. Returns `"Usuario eliminado correctamente."`. |
+| `404`  | Not Found — no user with that `id` exists. Returns `"Usuario no encontrado."`. |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### PATCH /api/usuarios/pass
+
+Allows any authenticated user to change their own password by supplying the current password for verification alongside the new one.
+
+<Info>
+  **Required role:** Any authenticated user (`USER`, `ADMIN`, or `SUPER_ADMIN`)
+</Info>
+
+#### Request body
+
+<ParamField body="oldPassword" type="string" required>
+  The user's current password, used for verification before the change is applied.
+</ParamField>
+
+<ParamField body="newPassword" type="string" required>
+  The desired new password.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH https://api.example.com/api/usuarios/pass \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "oldPassword": "OldPass123!",
+    "newPassword": "NewSecurePass456!"
+  }'
+```
+</CodeGroup>
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — password changed. Returns `"Contraseña modificada"`. |
+| `400`  | Bad Request — either `oldPassword` or `newPassword` is missing or blank. |
+| `401`  | Unauthorized — `oldPassword` does not match the stored password. |
+| `404`  | Not Found — user from JWT not found. |
+
+---
+
+### PATCH /api/usuarios/admin/\{id\}
+
+Resets a user's password to a system-generated value and sends the new credentials to the user via email. No body is required.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the user whose password should be reset.
+</ParamField>
+
+<Tip>
+  After a password reset, the user's `cambiarPass` flag is set to `true`, forcing them to change their password on next login.
+</Tip>
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH https://api.example.com/api/usuarios/admin/5 \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — password reset and email sent. |
+| `404`  | Not Found — no user with that `id` exists. |
+| `403`  | Forbidden — caller does not have the required role. |

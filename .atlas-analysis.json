@@ -1,0 +1,112 @@
+{
+  "projectType": "saas",
+  "projectName": "Comunidades Vecinos",
+  "projectDescription": "A full-stack web platform for self-managing residential homeowners communities, featuring user roles, fee management, financial tracking, document storage, and community announcements.",
+  "theme": "luma",
+  "primaryColor": "#aa3bff",
+  "lightColor": "#c084fc",
+  "darkColor": "#7c1fcc",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/communities",
+              "features/users-and-roles",
+              "features/fees-and-receipts",
+              "features/finances",
+              "features/documents",
+              "features/announcements"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/backend",
+              "configuration/database",
+              "configuration/frontend"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api/overview",
+              "api/authentication"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/comunidades",
+              "api/usuarios",
+              "api/cuotas",
+              "api/recibos",
+              "api/movimientos",
+              "api/documentos",
+              "api/publicaciones"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with role-based access control (USER, ADMIN, SUPER_ADMIN)",
+    "Multi-community management from a single SUPER_ADMIN dashboard",
+    "Fee (cuota) management: ordinary, extraordinary, and individual types",
+    "Receipt (recibo) tracking with PENDIENTE/PAGADO statuses and delinquency reports",
+    "Financial movement ledger with income and expense entries",
+    "PDF document storage per community with upload/download",
+    "Community announcements/news board with comment support",
+    "Email notification service for password resets and alerts",
+    "Logical soft-delete for users (estado flag)",
+    "Participant coefficient-based fee distribution"
+  ],
+  "publicApiSurface": [
+    "POST /api/login — authenticate and receive JWT",
+    "GET /api/usuarios/me — fetch authenticated user profile",
+    "GET /api/usuarios/comunidad — list users in the caller's community",
+    "POST /api/usuarios — create a user (ADMIN+)",
+    "PUT /api/usuarios/modificar — update own profile",
+    "PATCH /api/usuarios/pass — change own password",
+    "PATCH /api/usuarios/admin/{id} — admin password reset",
+    "GET /api/comunidades — list all communities (SUPER_ADMIN)",
+    "POST /api/comunidades — create community (SUPER_ADMIN)",
+    "PUT /api/comunidades/{id} — update community (SUPER_ADMIN)",
+    "GET /api/cuotas/comunidad — list fees for community (ADMIN)",
+    "POST /api/cuotas — create fee with optional user assignment",
+    "PUT /api/cuotas/{id} — update fee",
+    "DELETE /api/cuotas/{id} — delete fee",
+    "GET /api/recibos/me — list own receipts",
+    "GET /api/recibos/comunidad — list all community receipts (ADMIN)",
+    "GET /api/recibos/comunidad/morosos — list delinquent receipts (ADMIN)",
+    "GET /api/recibos/usuario/{id}/pendientes — pending receipts for user",
+    "GET /api/recibos/cuota/{idCuota} — receipts by fee",
+    "GET /api/movimientos/comunidad — list community financial movements",
+    "POST /api/movimientos — create movement (ADMIN+)",
+    "POST /api/documentos — upload PDF document (multipart, ADMIN+)",
+    "GET /api/documentos — list community documents",
+    "PATCH /api/documentos/{id} — update document metadata",
+    "DELETE /api/documentos/{id} — delete document",
+    "GET api/publicaciones/noticias — list community news",
+    "POST api/publicaciones/noticias — create news post (ADMIN)",
+    "PUT api/publicaciones/noticias/{id} — update news post (ADMIN)",
+    "DELETE api/publicaciones/{id} — delete publication (ADMIN)"
+  ]
+}

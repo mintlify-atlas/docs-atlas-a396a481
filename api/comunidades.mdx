@@ -1,0 +1,315 @@
+---
+title: "Communities API — CRUD for Comunidades"
+sidebarTitle: "Communities"
+description: "Manage residential homeowners communities: list, create, update, and retrieve active member counts. All endpoints require SUPER_ADMIN or ADMIN role."
+---
+
+The Communities API provides full lifecycle management for `Comunidad` resources — the top-level organisational unit of the platform. Every user, fee, and receipt belongs to exactly one community. Most write operations are restricted to the `SUPER_ADMIN` role (platform managers), while read access to an individual community is available to community-level `ADMIN` users as well.
+
+All endpoints require a valid JWT Bearer token in the `Authorization` header.
+
+---
+
+### GET /api/comunidades
+
+Returns every community registered on the platform.
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/comunidades \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Comunidad` objects.
+
+<ResponseField name="[].id" type="number">
+  Unique identifier of the community (auto-generated).
+</ResponseField>
+
+<ResponseField name="[].nombre" type="string">
+  Display name of the community (e.g. `"Comunidad Los Pinos"`).
+</ResponseField>
+
+<ResponseField name="[].direccion" type="string">
+  Street address of the community building.
+</ResponseField>
+
+<ResponseField name="[].ciudad" type="string">
+  City where the community is located.
+</ResponseField>
+
+<ResponseField name="[].codPostal" type="string">
+  Postal code of the community.
+</ResponseField>
+
+```json Example response
+[
+  {
+    "id": 1,
+    "nombre": "Comunidad Los Pinos",
+    "direccion": "Calle Mayor 10",
+    "ciudad": "Madrid",
+    "codPostal": "28001"
+  },
+  {
+    "id": 2,
+    "nombre": "Residencial La Fuente",
+    "direccion": "Avenida del Parque 45",
+    "ciudad": "Sevilla",
+    "codPostal": "41001"
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `SUPER_ADMIN` role. |
+
+---
+
+### GET /api/comunidades/activos
+
+Returns a summary of every community together with its count of currently active users (i.e. users whose `estado` is `true`).
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/comunidades/activos \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `ActivoComunidad` projection objects.
+
+<ResponseField name="[].id" type="number">
+  Unique identifier of the community.
+</ResponseField>
+
+<ResponseField name="[].nombre" type="string">
+  Display name of the community.
+</ResponseField>
+
+<ResponseField name="[].codPostal" type="string">
+  Postal code of the community.
+</ResponseField>
+
+<ResponseField name="[].usuarios" type="number">
+  Number of users with `estado = true` (active residents) in this community.
+</ResponseField>
+
+```json Example response
+[
+  {
+    "id": 1,
+    "nombre": "Comunidad Los Pinos",
+    "codPostal": "28001",
+    "usuarios": 12
+  },
+  {
+    "id": 2,
+    "nombre": "Residencial La Fuente",
+    "codPostal": "41001",
+    "usuarios": 7
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `SUPER_ADMIN` role. |
+
+---
+
+### GET /api/comunidades/\{id\}
+
+Retrieves a single community by its numeric `id`.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the community to retrieve.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/comunidades/1 \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — a single `Comunidad` object.
+
+<ResponseField name="id" type="number">
+  Unique identifier of the community.
+</ResponseField>
+
+<ResponseField name="nombre" type="string">
+  Display name of the community.
+</ResponseField>
+
+<ResponseField name="direccion" type="string">
+  Street address of the community building.
+</ResponseField>
+
+<ResponseField name="ciudad" type="string">
+  City where the community is located.
+</ResponseField>
+
+<ResponseField name="codPostal" type="string">
+  Postal code of the community.
+</ResponseField>
+
+```json Example response
+{
+  "id": 1,
+  "nombre": "Comunidad Los Pinos",
+  "direccion": "Calle Mayor 10",
+  "ciudad": "Madrid",
+  "codPostal": "28001"
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — community found and returned. |
+| `404`  | Not Found — no community exists with the given `id`. |
+| `403`  | Forbidden — caller does not have the required role. |
+
+---
+
+### POST /api/comunidades
+
+Creates a new community. The `id` field is auto-generated and should not be included in the request body.
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+#### Request body
+
+<ParamField body="nombre" type="string" required>
+  Display name of the community.
+</ParamField>
+
+<ParamField body="direccion" type="string" required>
+  Street address of the community building.
+</ParamField>
+
+<ParamField body="ciudad" type="string" required>
+  City where the community is located.
+</ParamField>
+
+<ParamField body="codPostal" type="string" required>
+  Postal / ZIP code of the community.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/api/comunidades \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Comunidad Los Pinos",
+    "direccion": "Calle Mayor 10",
+    "ciudad": "Madrid",
+    "codPostal": "28001"
+  }'
+```
+</CodeGroup>
+
+**Response `200 OK`** — the newly created `Comunidad` object including its generated `id`.
+
+```json Example response
+{
+  "id": 3,
+  "nombre": "Comunidad Los Pinos",
+  "direccion": "Calle Mayor 10",
+  "ciudad": "Madrid",
+  "codPostal": "28001"
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — community created successfully. |
+| `403`  | Forbidden — caller does not have `SUPER_ADMIN` role. |
+
+---
+
+### PUT /api/comunidades/\{id\}
+
+Replaces all editable fields on an existing community with the values provided in the request body.
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the community to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="nombre" type="string">
+  New display name of the community.
+</ParamField>
+
+<ParamField body="direccion" type="string">
+  New street address.
+</ParamField>
+
+<ParamField body="ciudad" type="string">
+  New city.
+</ParamField>
+
+<ParamField body="codPostal" type="string">
+  New postal code.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X PUT https://api.example.com/api/comunidades/1 \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre": "Comunidad Los Pinos (Bloque B)",
+    "direccion": "Calle Mayor 10",
+    "ciudad": "Madrid",
+    "codPostal": "28001"
+  }'
+```
+</CodeGroup>
+
+**Response `200 OK`** — the updated `Comunidad` object.
+
+```json Example response
+{
+  "id": 1,
+  "nombre": "Comunidad Los Pinos (Bloque B)",
+  "direccion": "Calle Mayor 10",
+  "ciudad": "Madrid",
+  "codPostal": "28001"
+}
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — community updated and returned. |
+| `404`  | Not Found — no community exists with the given `id`. Returns the string `"Comunidad no encontrada."`. |
+| `403`  | Forbidden — caller does not have `SUPER_ADMIN` role. |

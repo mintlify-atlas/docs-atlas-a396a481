@@ -1,20 +1,68 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "Comunidades Vecinos: Platform for Homeowners Communities"
+sidebarTitle: "Home"
+description: "Comunidades Vecinos is a full-stack web platform for self-managing residential homeowners communities. Manage users, fees, finances, documents, and announcements from one place."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+Comunidades Vecinos is an open-source web application that gives homeowners communities full control over their self-governance. Built on a Spring Boot REST API and a React frontend, it provides role-based access for residents, administrators, and platform operators — covering everything from fee collection and receipt tracking to document storage and community announcements.
 
-<Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Deploy the backend and frontend and log in for the first time in minutes.
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/architecture">
+    Understand the full-stack structure, roles, and data model.
+  </Card>
+  <Card title="Core Features" icon="star" href="/features/communities">
+    Explore communities, users, fees, finances, documents, and announcements.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Browse every REST endpoint with request/response schemas and examples.
+  </Card>
+</CardGroup>
 
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>
+## What you can do
+
+Comunidades Vecinos covers the complete lifecycle of managing a residential community:
+
+<CardGroup cols={3}>
+  <Card title="Fee Management" icon="money-bill" href="/features/fees-and-receipts">
+    Create ordinary, extraordinary, and individual fees. Receipts are automatically generated for each resident.
+  </Card>
+  <Card title="Financial Ledger" icon="chart-line" href="/features/finances">
+    Track income and expenses for each community with a full movement history.
+  </Card>
+  <Card title="Document Storage" icon="file-pdf" href="/features/documents">
+    Upload and share PDF documents scoped to each community.
+  </Card>
+  <Card title="Announcements" icon="bullhorn" href="/features/announcements">
+    Post news and notices visible to all members of a community.
+  </Card>
+  <Card title="User Management" icon="users" href="/features/users-and-roles">
+    Manage residents and administrators with three fine-grained roles.
+  </Card>
+  <Card title="Multi-Community" icon="building" href="/features/communities">
+    A single platform operator account manages multiple independent communities.
+  </Card>
+</CardGroup>
+
+## How it works
+
+<Steps>
+  <Step title="Deploy the backend">
+    Configure your MariaDB database and environment variables, then start the Spring Boot API on port 8081.
+  </Step>
+  <Step title="Deploy the frontend">
+    Build the React app with Vite and serve the static output behind a reverse proxy pointed at the API.
+  </Step>
+  <Step title="Create your first community">
+    Log in as `SUPER_ADMIN`, create a community, then add an `ADMIN` user who will manage it day-to-day.
+  </Step>
+  <Step title="Invite residents">
+    The community `ADMIN` creates resident accounts. Each resident receives a temporary password and is prompted to change it on first login.
+  </Step>
+</Steps>
+
+<Note>
+  The REST API is fully documented with Swagger UI. Once the backend is running, visit `http://localhost:8081/swagger-ui/index.html` to explore all endpoints interactively.
+</Note>

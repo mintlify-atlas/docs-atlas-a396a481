@@ -1,0 +1,158 @@
+---
+title: "Community Financial Movements and Ledger"
+sidebarTitle: "Finances"
+description: "How GASTO and INGRESO movements build the community ledger, automatic movement creation on receipt payment, and who can read or create financial records."
+---
+
+The financial ledger in Comunidades Vecinos is built from `Movimiento` records. Every euro that enters or leaves the community is captured as a movement with a type, a date, an amount, and an optional link to the resident and receipt that originated it. The ledger is append-only: movements can be created but never deleted, which preserves a complete and tamper-proof financial history.
+
+## Movement Types
+
+The `TipoMovimiento` enum contains two values:
+
+<CardGroup cols={2}>
+  <Card title="INGRESO" icon="arrow-trend-up">
+    **Income.** Recorded automatically when a receipt is marked as paid. The movement is linked to both the payer (`usuario`) and the original receipt (`recibo`). Can also be created manually by an ADMIN for non-receipt income such as grants or room rentals.
+  </Card>
+  <Card title="GASTO" icon="arrow-trend-down">
+    **Expense.** Created manually by an ADMIN to record community expenditure — maintenance work, cleaning services, insurance premiums, utilities, etc. The `usuario` and `recibo` fields are `null` for expense movements.
+  </Card>
+</CardGroup>
+
+## The Movimiento Entity
+
+| Field | Column | Type | Description |
+|---|---|---|---|
+| `id` | `id_movimiento` | `Long` (auto) | Primary key |
+| `nombre` | `nombre` | `String` | Description / concept of the movement |
+| `comunidad` | `id_comunidad` (FK) | `Comunidad` | The community this movement belongs to |
+| `usuario` | `id_usuario` (FK, nullable) | `Usuario` | Resident linked to the movement (null for expenses) |
+| `fecha` | `fecha` | `LocalDate` | Date of the movement |
+| `importe` | `importe` | `BigDecimal` | Amount in euros (always positive) |
+| `tipo` | `tipo` | `TipoMovimiento` enum | `GASTO` or `INGRESO` |
+| `recibo` | `id_recibo` (FK, nullable) | `Recibo` | The receipt that originated this movement, if any |
+
+## Automatic Movement Creation
+
+When a receipt is marked as paid, the system automatically creates an `INGRESO` movement linking the payer and the original receipt. This means the community ledger is updated in real time without any manual ADMIN intervention for regular fee collection.
+
+```
+Receipt PENDIENTE
+    │
+    │  (admin marks as paid)
+    ▼
+Receipt PAGADO ──────────────► INGRESO Movimiento created
+                                  • nombre: "Pago cuota: <fee name>"
+                                  • usuario: <payer>
+                                  • recibo: <receipt>
+                                  • importe: <receipt amount>
+                                  • fecha: <today>
+```
+
+## Manual Expense Entry
+
+ADMINs record community expenses by creating `GASTO` movements directly:
+
+```http
+POST /api/movimientos
+Authorization: Bearer <admin_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "nombre": "Reparación portal principal",
+  "fecha": "2025-06-15",
+  "importe": 850.00,
+  "tipo": "GASTO"
+}
+```
+
+The community is resolved from the JWT — do not include it in the request body. The `usuario` and `recibo` fields are optional and can be omitted for pure expenses.
+
+## Querying Movements
+
+<Tabs>
+  <Tab title="Community ledger">
+    ```http
+    GET /api/movimientos/comunidad
+    Authorization: Bearer <user_or_admin_token>
+    ```
+
+    Returns all movements for the authenticated user's community. Available to both `USER` and `ADMIN`. This is the data source for the `CuentasPage` frontend, which groups movements by year and month and calculates a running balance.
+
+    ```json
+    [
+      {
+        "id": 101,
+        "nombre": "Cuota ordinaria mayo 2025 - María García",
+        "fecha": "2025-05-03",
+        "importe": 105.00,
+        "tipo": "INGRESO",
+        "usuario": { "nombre": "María", "apellidos": "García López" },
+        "recibo": { "id": 47, "estadoRecibo": "PAGADO" }
+      },
+      {
+        "id": 98,
+        "nombre": "Empresa limpieza — mayo",
+        "fecha": "2025-05-01",
+        "importe": 320.00,
+        "tipo": "GASTO",
+        "usuario": null,
+        "recibo": null
+      }
+    ]
+    ```
+  </Tab>
+  <Tab title="My movements">
+    ```http
+    GET /api/movimientos/me
+    Authorization: Bearer <user_token>
+    ```
+
+    Returns only movements linked to the authenticated user's account. Useful for residents who want to verify their own payment history beyond what is shown in receipts.
+  </Tab>
+  <Tab title="Movement by ID">
+    ```http
+    GET /api/movimientos/{idMovimiento}
+    Authorization: Bearer <admin_token>
+    ```
+
+    Returns a single movement. The backend verifies that the movement belongs to the ADMIN's community; a `403 Forbidden` is returned otherwise.
+  </Tab>
+  <Tab title="All movements (SUPER_ADMIN)">
+    ```http
+    GET /api/movimientos
+    Authorization: Bearer <super_admin_token>
+    ```
+
+    Returns every movement across all communities. Restricted to `SUPER_ADMIN`. Intended for platform-level auditing and reporting.
+  </Tab>
+</Tabs>
+
+## Dashboard Balance
+
+The `CuentasPage` frontend calculates three summary figures from the movement list returned by `GET /api/movimientos/comunidad`:
+
+| Metric | Calculation |
+|---|---|
+| **Total Ingresado** | Sum of `importe` for all `INGRESO` movements |
+| **Total Gastado** | Sum of `importe` for all `GASTO` movements |
+| **Saldo Actual** | Total Ingresado − Total Gastado |
+
+Movements are then grouped by calendar year and month, each month showing its own income, expense, and net balance line, collapsed in an accordion for easy navigation.
+
+## Access Control Summary
+
+| Action | USER | ADMIN | SUPER_ADMIN |
+|---|:---:|:---:|:---:|
+| Read community movements | ✅ | ✅ | ✅ |
+| Read own movements | ✅ | ✅ | — |
+| Read movement by ID | — | ✅ | — |
+| Create a movement | — | ✅ | ✅ |
+| Read all movements (global) | — | — | ✅ |
+| Delete a movement | ❌ | ❌ | ❌ |
+
+<Warning>
+  Movements **cannot be deleted** by any role. Once a financial record is created — whether automatically (from a paid receipt) or manually (an expense entry) — it is permanent. This is a deliberate design decision to preserve the integrity of the community's accounting history.
+</Warning>

@@ -1,0 +1,153 @@
+---
+title: "Managing Communities in Comunidades Vecinos"
+sidebarTitle: "Communities"
+description: "How SUPER_ADMIN creates, updates, and monitors residential communities, including the multi-tenant isolation model and the active-user summary endpoint."
+---
+
+Comunidades Vecinos is built around a strict multi-tenant model. Every resource in the platform — users, fees, receipts, financial movements, documents, and announcements — belongs to exactly one **community** (`Comunidad`). This isolation is enforced at the API level through the community ID that is embedded in each authenticated user's JWT token; requests never need to pass a community identifier in the body because the backend extracts it from the token automatically.
+
+## The Comunidad Entity
+
+The `comunidades` table stores the core identity information for each residential community:
+
+| Field | Column | Type | Description |
+|---|---|---|---|
+| `id` | `id_comunidad` | `Long` (auto) | Primary key |
+| `nombre` | `nombre` | `String` | Display name of the community |
+| `direccion` | `direccion` | `String` | Street address |
+| `ciudad` | `ciudad` | `String` | City |
+| `codPostal` | `cod_postal` | `String` | Postal code |
+
+## API Endpoints
+
+All community endpoints live under `/api/comunidades`. Only **SUPER_ADMIN** users can create or modify communities. ADMIN users can read their own community via `GET /api/comunidades/{id}`.
+
+<Tabs>
+  <Tab title="List all communities">
+    ```http
+    GET /api/comunidades
+    Authorization: Bearer <super_admin_token>
+    ```
+
+    Returns the full list of `Comunidad` objects. Restricted to `SUPER_ADMIN`.
+
+    ```json
+    [
+      {
+        "id": 1,
+        "nombre": "Comunidad Los Pinos",
+        "direccion": "Calle de los Pinos, 12",
+        "ciudad": "Madrid",
+        "codPostal": "28001"
+      },
+      {
+        "id": 2,
+        "nombre": "Residencial El Olivo",
+        "direccion": "Avenida del Olivo, 45",
+        "ciudad": "Sevilla",
+        "codPostal": "41001"
+      }
+    ]
+    ```
+  </Tab>
+  <Tab title="Active-user summary">
+    ```http
+    GET /api/comunidades/activos
+    Authorization: Bearer <super_admin_token>
+    ```
+
+    Returns a lightweight `ActivoComunidad` DTO for each community, including the count of currently active users (`estado = true`). This is the endpoint used by the **ComunidadPage** dashboard in the React frontend.
+
+    ```json
+    [
+      {
+        "id": 1,
+        "nombre": "Comunidad Los Pinos",
+        "codPostal": "28001",
+        "usuarios": 14
+      },
+      {
+        "id": 2,
+        "nombre": "Residencial El Olivo",
+        "codPostal": "41001",
+        "usuarios": 8
+      }
+    ]
+    ```
+  </Tab>
+  <Tab title="Get by ID">
+    ```http
+    GET /api/comunidades/{id}
+    Authorization: Bearer <admin_or_super_admin_token>
+    ```
+
+    Accessible by `ADMIN` and `SUPER_ADMIN`. Returns `404` if the community does not exist.
+
+    ```json
+    {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle de los Pinos, 12",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    }
+    ```
+  </Tab>
+  <Tab title="Create community">
+    ```http
+    POST /api/comunidades
+    Authorization: Bearer <super_admin_token>
+    Content-Type: application/json
+    ```
+
+    Creates a new community. Restricted to `SUPER_ADMIN`.
+
+    ```json
+    {
+      "nombre": "Comunidad Las Acacias",
+      "direccion": "Calle de las Acacias, 3",
+      "ciudad": "Valencia",
+      "codPostal": "46001"
+    }
+    ```
+  </Tab>
+  <Tab title="Update community">
+    ```http
+    PUT /api/comunidades/{id}
+    Authorization: Bearer <super_admin_token>
+    Content-Type: application/json
+    ```
+
+    Replaces all editable fields for the given community. Returns `404` if not found.
+
+    ```json
+    {
+      "nombre": "Comunidad Las Acacias II",
+      "direccion": "Calle de las Acacias, 3",
+      "ciudad": "Valencia",
+      "codPostal": "46002"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Multi-Tenant Isolation
+
+<CardGroup cols={2}>
+  <Card title="JWT-embedded community ID" icon="key">
+    When a user logs in, the JWT issued by the backend contains both the user's ID and their community ID as custom claims. Every subsequent request that requires community-scoped data reads these claims directly from the token — no `idComunidad` body field is required or accepted in most endpoints.
+  </Card>
+  <Card title="ADMIN community scope" icon="shield-halved">
+    An `ADMIN` user can only read and manage the single community they belong to. Attempting to access another community's resources returns `403 Forbidden`. Only `SUPER_ADMIN` can cross community boundaries.
+  </Card>
+  <Card title="Cascading ownership" icon="sitemap">
+    All child resources — `Usuario`, `Cuota`, `Recibo`, `Movimiento`, `Documento`, and `Publicacion` — carry a mandatory foreign key to their parent `Comunidad`. There are no shared or global records below the community level.
+  </Card>
+  <Card title="Active-user count" icon="users">
+    The `GET /api/comunidades/activos` endpoint returns the `ActivoComunidad` DTO, which includes a `usuarios` field showing the number of active residents (those with `estado = true`). This is used by the SUPER_ADMIN dashboard to monitor community size at a glance.
+  </Card>
+</CardGroup>
+
+<Note>
+  Community deletion is not yet implemented in the current version. The frontend shows a delete button but it is guarded: communities with active users (`usuarios > 0`) cannot be removed, and the backend endpoint is pending implementation.
+</Note>

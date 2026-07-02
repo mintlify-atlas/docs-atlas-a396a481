@@ -1,0 +1,325 @@
+---
+title: "Publications API — Community News and Announcements"
+sidebarTitle: "Publications"
+description: "Create, list, update, and delete community news posts and announcements. Publications are scoped per community and authored by admins."
+---
+
+The Publications API manages content posted to a residential community's notice board. Currently the system supports the **`NOTICIA`** type — general announcements and news items published by community administrators and visible to all residents. Each publication is automatically tied to the posting admin's community and user account via the JWT token.
+
+<Note>
+  The `comunidad` and `usuario` fields on a publication are **always auto-populated from the JWT token**. Do not include either field in your request body when creating or updating a publication.
+</Note>
+
+---
+
+## Data model
+
+<ResponseField name="id" type="Long">
+  Auto-generated primary key for the publication.
+</ResponseField>
+
+<ResponseField name="tipo" type="TipoPublicacion enum">
+  The category of the publication. Currently used value:
+
+  | Value | Meaning |
+  |-------|---------|
+  | `NOTICIA` | A community news item or announcement |
+</ResponseField>
+
+<ResponseField name="titulo" type="String">
+  The headline or title of the publication.
+</ResponseField>
+
+<ResponseField name="descripcion" type="String">
+  The body text or content of the publication.
+</ResponseField>
+
+<ResponseField name="imagen" type="String">
+  Optional path or URL to an associated image.
+</ResponseField>
+
+<ResponseField name="usuario" type="Usuario object">
+  The admin who authored the publication. Set automatically from the JWT on creation.
+</ResponseField>
+
+<ResponseField name="comunidad" type="Comunidad object">
+  The community this publication belongs to. Set automatically from the JWT on creation.
+</ResponseField>
+
+<ResponseField name="documento" type="Documento object | null">
+  An optional linked document (PDF) that accompanies the publication.
+</ResponseField>
+
+<ResponseField name="fechaCreacion" type="String (ISO-8601 datetime)">
+  Timestamp set by the database when the record is first inserted. Read-only.
+</ResponseField>
+
+<ResponseField name="fechaFin" type="String (ISO-8601 datetime) | null">
+  Optional expiry or completion date for the publication.
+</ResponseField>
+
+<ResponseField name="estado" type="Boolean">
+  Whether the publication is active. Defaults to `true`.
+</ResponseField>
+
+<ResponseField name="moderado" type="Boolean">
+  Whether the publication has been reviewed by a moderator. Defaults to `false`.
+</ResponseField>
+
+---
+
+## Endpoints
+
+### GET api/publicaciones/noticias
+
+Returns all active news publications for the authenticated user's community.
+
+<Info>
+  **Required role:** `USER` or `ADMIN`
+</Info>
+
+The community is resolved automatically from the bearer token. Only records with `tipo = NOTICIA` are returned.
+
+**Response**
+
+<ResponseField name="body" type="List<Publicacion>">
+  An array of publication objects of type `NOTICIA` scoped to the caller's community.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/publicaciones/noticias \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+[
+  {
+    "id": 1,
+    "tipo": "NOTICIA",
+    "titulo": "Junta de propietarios - Febrero 2025",
+    "descripcion": "Se convoca junta ordinaria para el 15 de febrero a las 19:00h en la sala comunitaria.",
+    "imagen": null,
+    "usuario": { "id": 3, "nombre": "Admin Comunidad" },
+    "comunidad": { "id": 2 },
+    "documento": null,
+    "fechaCreacion": "2025-01-28T11:00:00",
+    "fechaFin": null,
+    "estado": true,
+    "moderado": false
+  }
+]
+```
+</CodeGroup>
+
+---
+
+### POST api/publicaciones/noticias
+
+Creates a new news publication for the authenticated admin's community.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+The `comunidad` and `usuario` fields are resolved from the JWT and set automatically — do not include them in the request body. The `tipo` field is also set automatically to `NOTICIA` by the service layer.
+
+**Request body** — `application/json`
+
+<ParamField body="titulo" type="String" required>
+  The headline of the news item.
+</ParamField>
+
+<ParamField body="descripcion" type="String" required>
+  The body content of the announcement.
+</ParamField>
+
+<ParamField body="imagen" type="String">
+  Optional path or URL to an image to display alongside the post.
+</ParamField>
+
+<ParamField body="documento" type="Object">
+  Optional. An object containing `id` (Long) to link an existing community document to this publication.
+</ParamField>
+
+<ParamField body="fechaFin" type="String">
+  Optional expiry date-time for the publication in ISO-8601 format.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Publication created successfully |
+| `400 Bad Request` | Validation failed (e.g. missing required fields) |
+
+<ResponseField name="body" type="Publicacion">
+  The full persisted publication object.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST http://localhost:8081/api/publicaciones/noticias \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "titulo": "Junta de propietarios - Febrero 2025",
+    "descripcion": "Se convoca junta ordinaria para el 15 de febrero a las 19:00h en la sala comunitaria."
+  }'
+```
+
+```json Request body
+{
+  "titulo": "Junta de propietarios - Febrero 2025",
+  "descripcion": "Se convoca junta ordinaria para el 15 de febrero a las 19:00h en la sala comunitaria."
+}
+```
+
+```json 200 OK
+{
+  "id": 7,
+  "tipo": "NOTICIA",
+  "titulo": "Junta de propietarios - Febrero 2025",
+  "descripcion": "Se convoca junta ordinaria para el 15 de febrero a las 19:00h en la sala comunitaria.",
+  "imagen": null,
+  "usuario": { "id": 3, "nombre": "Admin Comunidad" },
+  "comunidad": { "id": 2 },
+  "documento": null,
+  "fechaCreacion": "2025-01-28T11:00:00",
+  "fechaFin": null,
+  "estado": true,
+  "moderado": false
+}
+```
+
+```json 400 Bad Request
+"El titulo no puede estar vacio"
+```
+</CodeGroup>
+
+---
+
+### PUT api/publicaciones/noticias/\{id\}
+
+Replaces the content of an existing news publication with new data.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+This is a full replacement operation — send the complete set of fields you want persisted. As with creation, `comunidad` and `usuario` are managed server-side and should not be sent in the body.
+
+**Path parameters**
+
+<ParamField path="id" type="Long" required>
+  The ID of the publication to update.
+</ParamField>
+
+**Request body** — `application/json`
+
+<ParamField body="titulo" type="String">
+  Updated headline for the publication.
+</ParamField>
+
+<ParamField body="descripcion" type="String">
+  Updated body content.
+</ParamField>
+
+<ParamField body="imagen" type="String">
+  Updated image path or URL.
+</ParamField>
+
+<ParamField body="estado" type="Boolean">
+  Set to `false` to deactivate the publication without deleting it.
+</ParamField>
+
+<ParamField body="fechaFin" type="String">
+  Updated expiry date-time in ISO-8601 format.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Publication updated and returned |
+| `404 Not Found` | No publication found with the given ID |
+
+<ResponseField name="body" type="Publicacion">
+  The updated publication object after the PUT has been applied.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X PUT http://localhost:8081/api/publicaciones/noticias/7 \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "titulo": "Junta de propietarios - Febrero 2025 (ACTUALIZADO)",
+    "descripcion": "La junta se traslada al 20 de febrero a las 19:00h. Misma sala comunitaria.",
+    "estado": true
+  }'
+```
+
+```json Request body
+{
+  "titulo": "Junta de propietarios - Febrero 2025 (ACTUALIZADO)",
+  "descripcion": "La junta se traslada al 20 de febrero a las 19:00h. Misma sala comunitaria.",
+  "estado": true
+}
+```
+
+```json 200 OK
+{
+  "id": 7,
+  "tipo": "NOTICIA",
+  "titulo": "Junta de propietarios - Febrero 2025 (ACTUALIZADO)",
+  "descripcion": "La junta se traslada al 20 de febrero a las 19:00h. Misma sala comunitaria.",
+  "imagen": null,
+  "usuario": { "id": 3, "nombre": "Admin Comunidad" },
+  "comunidad": { "id": 2 },
+  "documento": null,
+  "fechaCreacion": "2025-01-28T11:00:00",
+  "fechaFin": null,
+  "estado": true,
+  "moderado": false
+}
+```
+</CodeGroup>
+
+---
+
+### DELETE api/publicaciones/\{id\}
+
+Permanently deletes a publication by its ID.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+<Warning>
+  Deletion is **permanent and irreversible**. If you only want to hide a publication from residents, consider updating its `estado` field to `false` via the `PUT` endpoint instead.
+</Warning>
+
+**Path parameters**
+
+<ParamField path="id" type="Long" required>
+  The ID of the publication to delete.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Publication deleted successfully |
+| `404 Not Found` | No publication found with the given ID |
+
+<CodeGroup>
+```bash cURL
+curl -X DELETE http://localhost:8081/api/publicaciones/7 \
+  -H 'Authorization: Bearer <token>'
+```
+
+```text 200 OK
+eliminado
+```
+</CodeGroup>

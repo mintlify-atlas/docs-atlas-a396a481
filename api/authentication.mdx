@@ -1,0 +1,137 @@
+---
+title: "Authenticate with the Comunidades Vecinos API"
+sidebarTitle: "Authentication"
+description: "Learn how to obtain a JWT via POST /api/login, embed it in subsequent requests, and understand the claims, roles, and first-login password-change flow."
+---
+
+The Comunidades Vecinos API uses **JSON Web Tokens (JWT)** signed with HMAC-SHA256. Authentication is entirely stateless: the server never stores session data, and every request is authorised solely by verifying the signature and claims embedded in the token. You obtain a token by posting credentials to `POST /api/login`, then attach that token to all subsequent requests via the `Authorization` header.
+
+---
+
+## Login
+
+### `POST /api/login`
+
+Validates the supplied credentials against the database, checks that the account is active, and — if successful — returns a signed JWT as a plain-text string.
+
+<Info>
+  This is the **only** endpoint that does not require a token. All other paths return `401 Unauthorized` without a valid `Authorization: Bearer <token>` header.
+</Info>
+
+#### Request
+
+<ParamField body="email" type="string" required>
+  The email address associated with the user's account.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The user's plain-text password. The backend compares it against a BCrypt hash stored in the database.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:8081/api/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "admin@comunidad.com", "password": "mypassword"}'
+```
+
+#### Responses
+
+<ResponseField name="200 OK" type="string">
+  A raw JWT string — not JSON-wrapped. Store this value and include it in the `Authorization` header of every subsequent request.
+
+  ```
+  eyJhbGciOiJIUzI1NiJ9.eyJpZFVzdWFyaW8iOjEsImlkQ29tdW5pZGFkIjoxLCJyb2wiOiJBRE1JTiIsInN1YiI6ImFkbWluQGNvbXVuaWRhZC5jb20iLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDA4NjQwMH0.SIGNATURE
+  ```
+</ResponseField>
+
+<ResponseField name="401 Unauthorized" type="string">
+  Returned when the credentials are wrong or the account has been deactivated.
+
+  ```
+  Credenciales incorrectas o usuario inactivo.
+  ```
+</ResponseField>
+
+---
+
+## Using the token
+
+Include the token returned by `/api/login` in every subsequent request using the `Authorization` header with the `Bearer` scheme:
+
+```bash
+curl http://localhost:8081/api/usuarios/me \
+  -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+```
+
+The backend extracts the token from the header, verifies its signature against the `JWT_SECRET` environment variable, checks the expiry date, and loads the identity from the embedded claims — all without touching the database.
+
+---
+
+## JWT claims
+
+Every token issued by the API carries the following claims in its payload:
+
+| Claim | Type | Description |
+|-------|------|-------------|
+| `sub` | `string` | The user's email address (JWT standard subject). |
+| `idUsuario` | `long` | The user's primary key in the `usuarios` table. |
+| `idComunidad` | `long` | The ID of the community the user belongs to. |
+| `rol` | `string` | The user's role string (see values below). |
+| `iat` | `timestamp` | Issued-at time (set automatically). |
+| `exp` | `timestamp` | Expiry time — **24 hours** after issuance. |
+
+### Role values
+
+| Role string | Enum constant | Description |
+|-------------|---------------|-------------|
+| `ROLE_USER` | `USER` | Regular resident (vecino). |
+| `ROLE_ADMIN` | `ADMIN` | Community administrator (e.g. president, treasurer). |
+| `ROLE_SUPER_ADMIN` | `SUPER_ADMIN` | Platform manager with access across all communities. |
+| `ROLE_PRE_AUTH` | *(transitional)* | Assigned on first login; grants access only to `PATCH /api/usuarios/pass`. |
+
+<Note>
+  The backend reads `idUsuario`, `idComunidad`, and `rol` directly from the JWT claims on every request. There is **no secondary database call** to look up the user's identity during authentication filter processing.
+</Note>
+
+---
+
+## First-login password change
+
+When an administrator creates a new user account, the system sets `cambiarPass = true` on that user record. Until the user changes their password, the JWT they receive from `/api/login` carries the role `ROLE_PRE_AUTH` instead of their real role.
+
+<Steps>
+  <Step title="Log in with temporary credentials">
+    Call `POST /api/login` with the credentials provided by the administrator. You will receive a token with `rol: ROLE_PRE_AUTH`.
+  </Step>
+  <Step title="Change your password">
+    Call `PATCH /api/usuarios/pass` with the `Authorization: Bearer <token>` header and supply a new password in the request body. This is the **only** endpoint accessible with a `ROLE_PRE_AUTH` token — all others return `403 Forbidden`.
+  </Step>
+  <Step title="Log in again">
+    After a successful password change, `cambiarPass` is set to `false` and the user is assigned their permanent role. Log in again with `POST /api/login` to receive a token carrying the full role (`ROLE_USER`, `ROLE_ADMIN`, or `ROLE_SUPER_ADMIN`).
+  </Step>
+</Steps>
+
+<Warning>
+  Until the first-login password change is completed, the user **cannot access any feature of the application**. All API calls — except `PATCH /api/usuarios/pass` — will return `403 Forbidden` while the token holds `ROLE_PRE_AUTH`.
+</Warning>
+
+---
+
+## Token storage (frontend)
+
+The React frontend that ships with Comunidades Vecinos stores the JWT in `localStorage` under the key `token`:
+
+```js
+// After a successful login response
+localStorage.setItem('token', jwtString);
+
+// Attaching the token to API requests
+const token = localStorage.getItem('token');
+fetch('/api/usuarios/me', {
+  headers: { Authorization: `Bearer ${token}` }
+});
+```
+
+<Warning>
+  `localStorage` is readable by any JavaScript running on the page. If you deploy Comunidades Vecinos in a context where XSS attacks are a concern, consider switching to **HttpOnly cookies** so the token is never accessible to client-side scripts. The backend's stateless design is compatible with either approach.
+</Warning>

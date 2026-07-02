@@ -1,0 +1,107 @@
+---
+title: "Comunidades Vecinos REST API Reference"
+sidebarTitle: "Overview"
+description: "REST API for managing residential communities in Spain. Base URL: http://localhost:8081. All endpoints require a Bearer JWT except POST /api/login. Swagger UI included."
+---
+
+The Comunidades Vecinos API is a Spring Boot REST service that powers the full lifecycle of a residential homeowners community — from user and fee management to document uploads and financial movements. Every resource is exposed under the `/api` prefix at `http://localhost:8081` (the port is configurable via the `server.port` property in `application.properties`). All responses use JSON, and all state is kept in the database — the server itself is completely stateless.
+
+## Base URL
+
+```
+http://localhost:8081
+```
+
+All endpoint paths are prefixed with `/api`. For example, the login endpoint is reachable at:
+
+```
+POST http://localhost:8081/api/login
+```
+
+<Info>
+  The port `8081` is set by `server.port` in `application.properties`. Change it there if you need to run the backend on a different port.
+</Info>
+
+## Authentication
+
+Every request to the API — except the three public paths listed below — must include a valid JSON Web Token in the `Authorization` header:
+
+```
+Authorization: Bearer <token>
+```
+
+Tokens are obtained by calling `POST /api/login`. The server validates the token on every request without performing a database lookup; all necessary identity information is embedded directly in the JWT claims.
+
+### Public endpoints (no token required)
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `POST` | `/api/login` | Obtain a JWT token |
+| `GET` | `/swagger-ui/**` | Interactive API documentation UI |
+| `GET` | `/v3/api-docs/**` | OpenAPI 3 specification (JSON) |
+
+<Note>
+  The API uses `SessionCreationPolicy.STATELESS` — no cookies and no server-side session are ever created. Every single request must carry its own JWT.
+</Note>
+
+## Swagger UI
+
+An interactive OpenAPI 3 interface is available at:
+
+```
+http://localhost:8081/swagger-ui/index.html
+```
+
+Use it to explore all endpoints, inspect schemas, and fire test requests directly from the browser without needing a separate HTTP client.
+
+## Response format
+
+All endpoints return `application/json` bodies, with the single exception of `POST /api/login`, which returns a **raw JWT string** (plain text) rather than a JSON-wrapped object.
+
+## Endpoint groups
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Obtain a JWT token via `POST /api/login`. The entry point for every client session.
+  </Card>
+  <Card title="Communities" icon="building" href="/api/comunidades">
+    CRUD operations for residential communities (`/api/comunidades`).
+  </Card>
+  <Card title="Users" icon="users" href="/api/usuarios">
+    Create, read, update, and deactivate community members (`/api/usuarios`).
+  </Card>
+  <Card title="Fees" icon="coins" href="/api/cuotas">
+    Define and manage periodic fees charged to residents (`/api/cuotas`).
+  </Card>
+  <Card title="Receipts" icon="receipt" href="/api/recibos">
+    Track fee receipts issued to individual users (`/api/recibos`).
+  </Card>
+  <Card title="Movements" icon="arrow-right-arrow-left" href="/api/movimientos">
+    Financial ledger entries for income and expenses (`/api/movimientos`).
+  </Card>
+  <Card title="Documents" icon="file-pdf" href="/api/documentos">
+    Upload and retrieve PDF documents for a community (`/api/documentos`).
+  </Card>
+  <Card title="Publications" icon="newspaper" href="/api/publicaciones">
+    Publish and read community news and announcements (`/api/publicaciones`).
+  </Card>
+</CardGroup>
+
+## Role permissions
+
+The API enforces three roles — `USER`, `ADMIN`, and `SUPER_ADMIN` — plus a transitional `PRE_AUTH` role for users who have not yet changed their initial password. The table below summarises the general permission level each role holds over each endpoint group.
+
+| Endpoint group | USER | ADMIN | SUPER\_ADMIN |
+|---|---|---|---|
+| `/api/login` | ✓ | ✓ | ✓ |
+| `/api/usuarios` | Read own profile | Full access within own community | Full platform access |
+| `/api/comunidades` | — | Read own community | Full CRUD |
+| `/api/cuotas` | — | Full access | Full access |
+| `/api/recibos` | Read own receipts | Full access within community | — |
+| `/api/movimientos` | Read own / community movements | Full access | Full access |
+| `/api/documentos` | Read | Full access | Full access |
+| `/api/publicaciones` | Read | Full access | — |
+
+<Tip>
+  Fine-grained authorization is enforced at the method level using Spring Security's `@EnableMethodSecurity`. Refer to each endpoint group's reference page for the exact rules that apply to individual operations.
+</Tip>

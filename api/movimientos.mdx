@@ -1,0 +1,307 @@
+---
+title: "Financial Movements API — Income and Expense Ledger"
+sidebarTitle: "Movements"
+description: "Manage community financial movements — record manual expenses, query income entries, and track fee-linked receipts across your residential community."
+---
+
+The Movements API provides a complete ledger of all financial activity within a community. Each entry is classified as either an **income** (`INGRESO`) or an **expense** (`GASTO`). Movements linked to a paid receipt are generated automatically by the system when a fee is settled; manual movements are created by admins to record community expenses such as maintenance or repairs.
+
+---
+
+## Data model
+
+<ResponseField name="id" type="Long">
+  Auto-generated primary key for the movement record.
+</ResponseField>
+
+<ResponseField name="nombre" type="String">
+  A human-readable label describing the movement (e.g. `"Reparacion ascensor"`).
+</ResponseField>
+
+<ResponseField name="comunidad" type="Comunidad object">
+  The community this movement belongs to. Auto-populated from the JWT — do not send this field manually when creating a movement.
+</ResponseField>
+
+<ResponseField name="usuario" type="Usuario object | null">
+  The resident linked to this movement. Present on income entries generated from fee receipts; `null` for manual expense movements.
+</ResponseField>
+
+<ResponseField name="fecha" type="String (YYYY-MM-DD)">
+  The date the movement occurred, in ISO-8601 date format.
+</ResponseField>
+
+<ResponseField name="importe" type="BigDecimal">
+  The monetary amount of the movement. Always a positive value regardless of type.
+</ResponseField>
+
+<ResponseField name="tipo" type="TipoMovimiento enum">
+  The direction of the movement. Must be one of:
+
+  | Value | Meaning |
+  |-------|---------|
+  | `GASTO` | An outgoing expense (e.g. repairs, services) |
+  | `INGRESO` | An incoming payment (e.g. fee receipt paid by a resident) |
+</ResponseField>
+
+<ResponseField name="recibo" type="Recibo object | null">
+  The receipt that triggered this movement. Only present on automatically generated income entries; `null` for manually created movements.
+</ResponseField>
+
+---
+
+## Endpoints
+
+### GET /api/movimientos
+
+Returns every movement stored in the database, across all communities.
+
+<Info>
+  **Required role:** `SUPER_ADMIN`
+</Info>
+
+This endpoint is intended for platform-level oversight only. The response is an unfiltered list of all `Movimiento` records.
+
+**Response**
+
+<ResponseField name="body" type="List<Movimiento>">
+  A flat array of all movement objects in the system.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/movimientos \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+[
+  {
+    "id": 1,
+    "nombre": "Reparacion portal",
+    "comunidad": { "id": 3 },
+    "usuario": null,
+    "fecha": "2025-01-10",
+    "importe": 320.00,
+    "tipo": "GASTO",
+    "recibo": null
+  },
+  {
+    "id": 2,
+    "nombre": "Cuota enero - Piso 4B",
+    "comunidad": { "id": 3 },
+    "usuario": { "id": 12, "nombre": "Maria Lopez" },
+    "fecha": "2025-01-05",
+    "importe": 85.00,
+    "tipo": "INGRESO",
+    "recibo": { "id": 7 }
+  }
+]
+```
+</CodeGroup>
+
+---
+
+### GET /api/movimientos/comunidad
+
+Returns all movements that belong to the authenticated user's community, as encoded in the JWT.
+
+<Info>
+  **Required role:** `USER` or `ADMIN`
+</Info>
+
+The community is resolved automatically from the bearer token — no query parameter is needed.
+
+**Response**
+
+<ResponseField name="body" type="List<Movimiento>">
+  All movement records scoped to the caller's community.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/movimientos/comunidad \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+[
+  {
+    "id": 5,
+    "nombre": "Limpieza zonas comunes",
+    "comunidad": { "id": 2 },
+    "usuario": null,
+    "fecha": "2025-02-01",
+    "importe": 150.00,
+    "tipo": "GASTO",
+    "recibo": null
+  }
+]
+```
+</CodeGroup>
+
+---
+
+### GET /api/movimientos/me
+
+Returns only the movements associated with the authenticated user's own account.
+
+<Info>
+  **Required role:** `USER` or `ADMIN`
+</Info>
+
+Useful for residents who want to review their own payment history. The user ID is extracted from the JWT — no path or query parameter is required.
+
+**Response**
+
+<ResponseField name="body" type="List<Movimiento>">
+  Movements where the `usuario` field matches the authenticated user's ID.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/movimientos/me \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+[
+  {
+    "id": 9,
+    "nombre": "Cuota marzo - Piso 2A",
+    "comunidad": { "id": 2 },
+    "usuario": { "id": 5, "nombre": "Carlos Ruiz" },
+    "fecha": "2025-03-01",
+    "importe": 85.00,
+    "tipo": "INGRESO",
+    "recibo": { "id": 14 }
+  }
+]
+```
+</CodeGroup>
+
+---
+
+### GET /api/movimientos/\{idMovimiento\}
+
+Returns a single movement by its ID, enforcing a community ownership check.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+If the requested movement exists but belongs to a different community than the one encoded in the admin's JWT, the API returns `403 Forbidden`. This prevents cross-community data leakage at the admin level.
+
+**Path parameters**
+
+<ParamField path="idMovimiento" type="Long" required>
+  The numeric ID of the movement to retrieve.
+</ParamField>
+
+**Response codes**
+
+| Code | Meaning |
+|------|---------|
+| `200 OK` | Movement found and belongs to the admin's community |
+| `403 Forbidden` | Movement exists but belongs to a different community |
+| `404 Not Found` | No movement found with the given ID |
+
+<CodeGroup>
+```bash cURL
+curl -X GET http://localhost:8081/api/movimientos/9 \
+  -H 'Authorization: Bearer <token>'
+```
+
+```json 200 OK
+{
+  "id": 9,
+  "nombre": "Cuota marzo - Piso 2A",
+  "comunidad": { "id": 2 },
+  "usuario": { "id": 5, "nombre": "Carlos Ruiz" },
+  "fecha": "2025-03-01",
+  "importe": 85.00,
+  "tipo": "INGRESO",
+  "recibo": { "id": 14 }
+}
+```
+
+```json 403 Forbidden
+"No tienes permiso para ver movimientos de otra comunidad"
+```
+</CodeGroup>
+
+---
+
+### POST /api/movimientos
+
+Creates a new manual movement record for the admin's community.
+
+<Info>
+  **Required role:** `ADMIN` or `SUPER_ADMIN`
+</Info>
+
+<Note>
+  The `comunidad` field is **automatically set** from the JWT token and must not be included in the request body. Only provide `nombre`, `fecha`, `importe`, and `tipo`.
+</Note>
+
+<Tip>
+  Use this endpoint to record outgoing expenses such as maintenance contracts, repairs, or utility bills. Income movements linked to fee receipts are created automatically by the system when a resident pays their fee — you do not need to create those manually.
+</Tip>
+
+**Request body** — `application/json`
+
+<ParamField body="nombre" type="String" required>
+  A descriptive label for the movement, e.g. `"Reparacion ascensor"`.
+</ParamField>
+
+<ParamField body="fecha" type="String" required>
+  The movement date in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="importe" type="Number" required>
+  The monetary amount. Use a positive decimal value.
+</ParamField>
+
+<ParamField body="tipo" type="String" required>
+  The movement type. Must be exactly `GASTO` or `INGRESO`.
+</ParamField>
+
+<ParamField body="usuario" type="Object">
+  Optional. An object containing `id` (Long) if the movement should be linked to a specific resident. Omit for community-wide expenses.
+</ParamField>
+
+**Response**
+
+<ResponseField name="body" type="Movimiento">
+  The full persisted movement object, including the auto-assigned `id` and resolved `comunidad`.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST http://localhost:8081/api/movimientos \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"nombre":"Reparacion ascensor","fecha":"2025-03-15","importe":450.00,"tipo":"GASTO"}'
+```
+
+```json Request body
+{
+  "nombre": "Reparacion ascensor",
+  "fecha": "2025-03-15",
+  "importe": 450.00,
+  "tipo": "GASTO"
+}
+```
+
+```json 200 OK
+{
+  "id": 23,
+  "nombre": "Reparacion ascensor",
+  "comunidad": { "id": 2 },
+  "usuario": null,
+  "fecha": "2025-03-15",
+  "importe": 450.00,
+  "tipo": "GASTO",
+  "recibo": null
+}
+```
+</CodeGroup>

@@ -1,0 +1,388 @@
+---
+title: "Receipts API — Tracking Fee Payments"
+sidebarTitle: "Receipts"
+description: "Query auto-generated payment receipts per user, community, or fee. Includes delinquency lists and per-user pending balance lookups for admins."
+---
+
+The Receipts API exposes read-only access to `Recibo` (receipt) records. Receipts are **created automatically** by the system whenever a new `Cuota` (fee) is saved — one receipt is generated per active user in the community (or for a single user when the fee type is `INDIVIDUAL`). There is no `POST` endpoint for manually creating receipts through this API.
+
+Each receipt links a user to a fee and tracks whether the charge is `PENDIENTE` (outstanding) or `PAGADO` (paid).
+
+<Note>
+  Receipts **cannot be created manually** via the API. They are generated automatically when you call [POST /api/cuotas](/api/cuotas#post-apicuotas).
+</Note>
+
+All endpoints require a valid JWT Bearer token in the `Authorization` header.
+
+---
+
+### GET /api/recibos/me
+
+Returns all receipts belonging to the currently authenticated user, identified by the `id` claim in their JWT.
+
+<Info>
+  **Required role:** `USER` or `ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/recibos/me \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Recibo` objects for the calling user.
+
+<ResponseField name="[].id" type="number">
+  Unique identifier of the receipt.
+</ResponseField>
+
+<ResponseField name="[].importe" type="number">
+  Amount charged to this user on this receipt.
+</ResponseField>
+
+<ResponseField name="[].estadoRecibo" type="string">
+  Payment status. Either `PENDIENTE` (unpaid) or `PAGADO` (paid).
+</ResponseField>
+
+<ResponseField name="[].cuota" type="object">
+  The fee that generated this receipt. The `comunidad` field is omitted from the nested cuota to avoid circular data.
+  <Expandable title="cuota fields">
+    <ResponseField name="id" type="number">Fee identifier.</ResponseField>
+    <ResponseField name="nombre" type="string">Fee name.</ResponseField>
+    <ResponseField name="fechaEmision" type="string">Issue date (`YYYY-MM-DD`).</ResponseField>
+    <ResponseField name="fechaVencimiento" type="string">Due date (`YYYY-MM-DD`).</ResponseField>
+    <ResponseField name="importe" type="number">Total fee amount.</ResponseField>
+    <ResponseField name="tipo" type="string">`ORDINARIA`, `EXTRAORDINARIA`, or `INDIVIDUAL`.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="[].comunidad" type="object">
+  The community this receipt belongs to.
+  <Expandable title="comunidad fields">
+    <ResponseField name="id" type="number">Community identifier.</ResponseField>
+    <ResponseField name="nombre" type="string">Community display name.</ResponseField>
+    <ResponseField name="direccion" type="string">Street address.</ResponseField>
+    <ResponseField name="ciudad" type="string">City.</ResponseField>
+    <ResponseField name="codPostal" type="string">Postal code.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="[].usuario" type="object">
+  The user to whom this receipt is issued. The `password` and `comunidad` fields are excluded from this nested object.
+  <Expandable title="usuario fields">
+    <ResponseField name="id" type="number">User identifier.</ResponseField>
+    <ResponseField name="dni" type="string">National identity document number.</ResponseField>
+    <ResponseField name="nombre" type="string">First name.</ResponseField>
+    <ResponseField name="apellidos" type="string">Surname(s).</ResponseField>
+    <ResponseField name="puerta" type="string">Apartment / door identifier.</ResponseField>
+    <ResponseField name="telefono" type="string">Contact phone number.</ResponseField>
+    <ResponseField name="email" type="string">Email address.</ResponseField>
+    <ResponseField name="rol" type="string">Assigned role.</ResponseField>
+    <ResponseField name="coeficiente" type="number">Ownership coefficient.</ResponseField>
+    <ResponseField name="estado" type="boolean">Account active status.</ResponseField>
+    <ResponseField name="cambiarPass" type="boolean">Whether a password change is pending.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+```json Example response
+[
+  {
+    "id": 101,
+    "importe": 6.80,
+    "estadoRecibo": "PENDIENTE",
+    "cuota": {
+      "id": 10,
+      "nombre": "Cuota Ordinaria Enero 2025",
+      "fechaEmision": "2025-01-01",
+      "fechaVencimiento": "2025-01-31",
+      "importe": 85.00,
+      "tipo": "ORDINARIA"
+    },
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    },
+    "usuario": {
+      "id": 5,
+      "dni": "87654321B",
+      "nombre": "Carlos",
+      "apellidos": "Martínez Ruiz",
+      "puerta": "1C",
+      "telefono": "611987654",
+      "email": "carlos.martinez@example.com",
+      "rol": "USER",
+      "coeficiente": 0.08,
+      "estado": true,
+      "cambiarPass": false
+    }
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `USER` or `ADMIN` role. |
+
+---
+
+### GET /api/recibos/comunidad
+
+Returns all receipts (both `PENDIENTE` and `PAGADO`) for the community encoded in the caller's JWT. Useful for a full payment ledger view.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/recibos/comunidad \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Recibo` objects scoped to the caller's community (same schema as [GET /api/recibos/me](#get-apirecibosme)).
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `ADMIN` role. |
+
+---
+
+### GET /api/recibos/comunidad/morosos
+
+Returns only the `PENDIENTE` receipts for the caller's community — the delinquency list. Use this endpoint to identify residents with outstanding balances.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+<Tip>
+  This endpoint is the fastest way to produce a list of residents who have not paid any outstanding fee. Filter the results by `usuario.id` to see all unpaid charges for a specific resident.
+</Tip>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/recibos/comunidad/morosos \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Recibo` objects where `estadoRecibo` is `PENDIENTE`.
+
+```json Example response
+[
+  {
+    "id": 102,
+    "importe": 6.80,
+    "estadoRecibo": "PENDIENTE",
+    "cuota": {
+      "id": 10,
+      "nombre": "Cuota Ordinaria Enero 2025",
+      "fechaEmision": "2025-01-01",
+      "fechaVencimiento": "2025-01-31",
+      "importe": 85.00,
+      "tipo": "ORDINARIA"
+    },
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    },
+    "usuario": {
+      "id": 7,
+      "dni": "11223344C",
+      "nombre": "Lucía",
+      "apellidos": "Fernández Vega",
+      "puerta": "4D",
+      "telefono": "622334455",
+      "email": "lucia.fernandez@example.com",
+      "rol": "USER",
+      "coeficiente": 0.08,
+      "estado": true,
+      "cambiarPass": false
+    }
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty if no debts outstanding). |
+| `403`  | Forbidden — caller does not have `ADMIN` role. |
+
+---
+
+### GET /api/recibos/usuario/\{idUsuario\}/pendientes
+
+Returns all `PENDIENTE` receipts for a specific user within the caller's JWT community. Useful for checking the total outstanding debt of an individual resident.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="idUsuario" type="number" required>
+  The unique identifier of the user whose pending receipts should be returned.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/recibos/usuario/5/pendientes \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Recibo` objects where `estadoRecibo` is `PENDIENTE` for the given user.
+
+```json Example response
+[
+  {
+    "id": 101,
+    "importe": 6.80,
+    "estadoRecibo": "PENDIENTE",
+    "cuota": {
+      "id": 10,
+      "nombre": "Cuota Ordinaria Enero 2025",
+      "fechaEmision": "2025-01-01",
+      "fechaVencimiento": "2025-01-31",
+      "importe": 85.00,
+      "tipo": "ORDINARIA"
+    },
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    },
+    "usuario": {
+      "id": 5,
+      "dni": "87654321B",
+      "nombre": "Carlos",
+      "apellidos": "Martínez Ruiz",
+      "puerta": "1C",
+      "telefono": "611987654",
+      "email": "carlos.martinez@example.com",
+      "rol": "USER",
+      "coeficiente": 0.08,
+      "estado": true,
+      "cambiarPass": false
+    }
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `ADMIN` role. |
+
+---
+
+### GET /api/recibos/cuota/\{idCuota\}
+
+Returns all receipts associated with a specific fee within the caller's JWT community. Useful for auditing payment status for a particular billing cycle.
+
+<Info>
+  **Required role:** `ADMIN`
+</Info>
+
+#### Path parameters
+
+<ParamField path="idCuota" type="number" required>
+  The unique identifier of the fee whose receipts should be returned.
+</ParamField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/api/recibos/cuota/10 \
+  -H "Authorization: Bearer <token>"
+```
+</CodeGroup>
+
+**Response `200 OK`** — array of `Recibo` objects for all residents linked to the specified fee, reflecting each individual's payment status.
+
+```json Example response
+[
+  {
+    "id": 101,
+    "importe": 6.80,
+    "estadoRecibo": "PAGADO",
+    "cuota": {
+      "id": 10,
+      "nombre": "Cuota Ordinaria Enero 2025",
+      "fechaEmision": "2025-01-01",
+      "fechaVencimiento": "2025-01-31",
+      "importe": 85.00,
+      "tipo": "ORDINARIA"
+    },
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    },
+    "usuario": {
+      "id": 5,
+      "dni": "87654321B",
+      "nombre": "Carlos",
+      "apellidos": "Martínez Ruiz",
+      "puerta": "1C",
+      "telefono": "611987654",
+      "email": "carlos.martinez@example.com",
+      "rol": "USER",
+      "coeficiente": 0.08,
+      "estado": true,
+      "cambiarPass": false
+    }
+  },
+  {
+    "id": 102,
+    "importe": 6.80,
+    "estadoRecibo": "PENDIENTE",
+    "cuota": {
+      "id": 10,
+      "nombre": "Cuota Ordinaria Enero 2025",
+      "fechaEmision": "2025-01-01",
+      "fechaVencimiento": "2025-01-31",
+      "importe": 85.00,
+      "tipo": "ORDINARIA"
+    },
+    "comunidad": {
+      "id": 1,
+      "nombre": "Comunidad Los Pinos",
+      "direccion": "Calle Mayor 10",
+      "ciudad": "Madrid",
+      "codPostal": "28001"
+    },
+    "usuario": {
+      "id": 7,
+      "dni": "11223344C",
+      "nombre": "Lucía",
+      "apellidos": "Fernández Vega",
+      "puerta": "4D",
+      "telefono": "622334455",
+      "email": "lucia.fernandez@example.com",
+      "rol": "USER",
+      "coeficiente": 0.08,
+      "estado": true,
+      "cambiarPass": false
+    }
+  }
+]
+```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | OK — list returned (may be empty). |
+| `403`  | Forbidden — caller does not have `ADMIN` role. |

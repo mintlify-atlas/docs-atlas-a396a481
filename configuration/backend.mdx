@@ -1,0 +1,127 @@
+---
+title: "Backend Configuration for Comunidades Vecinos API"
+sidebarTitle: "Backend"
+description: "Configure the Spring Boot 4 backend for Comunidades Vecinos: environment variables, application properties, file uploads, mail, and JWT signing."
+---
+
+The Comunidades Vecinos backend is a Spring Boot 4 application running on Java 21. It exposes a stateless REST API secured with JWT authentication and connects to a MariaDB database. Before starting the server for the first time, you need to supply three environment variables and verify that your filesystem upload paths exist.
+
+## Environment Variables
+
+The following variables are **required** at runtime. The application will fail to start if any of them are missing, because Spring will be unable to resolve the `${…}` placeholders in `application.properties`.
+
+<ParamField path="DB_USER" type="string" required>
+  The MariaDB (or MySQL) username used to connect to the `comunidad_vecinos` database.
+</ParamField>
+
+<ParamField path="DB_PASSWORD" type="string" required>
+  The password for the database user specified in `DB_USER`.
+</ParamField>
+
+<ParamField path="JWT_SECRET" type="string" required>
+  A Base64-encoded secret key used to sign and verify JSON Web Tokens with HMAC-SHA256. Use a randomly generated string of at least 32 bytes (256 bits). You can generate one with `openssl rand -base64 32`.
+</ParamField>
+
+<Tip>
+  Never commit real values for these variables to source control. Use a `.env` file, a secrets manager, or your deployment platform's secrets injection mechanism.
+</Tip>
+
+## Application Properties Reference
+
+The full configuration lives in `backend/src/main/resources/application.properties`. The table below covers every property that you are likely to need to change for a new environment.
+
+| Property | Default | Description |
+|---|---|---|
+| `server.port` | `8081` | The HTTP port the embedded Tomcat server listens on. |
+| `spring.datasource.url` | `jdbc:mariadb://localhost:3306/comunidad_vecinos` | Full JDBC connection URL. Change `localhost` and `3306` if your database is on a different host or port. |
+| `spring.datasource.username` | `${DB_USER}` | Resolved from the environment variable at startup. |
+| `spring.datasource.password` | `${DB_PASSWORD}` | Resolved from the environment variable at startup. |
+| `spring.jpa.hibernate.ddl-auto` | `update` | Hibernate schema management strategy. `update` creates missing tables and adds new columns on startup without dropping existing data. |
+| `app.upload.dir` | `/var/www/comunidades/documents/` | Absolute filesystem path where uploaded PDF documents are stored. The directory must exist and be writable by the process user. |
+| `app.upload.images.dir` | `/var/www/comunidades/images/` | Absolute filesystem path for uploaded images. Must exist and be writable. |
+| `spring.servlet.multipart.max-file-size` | `15MB` | Maximum size for a single uploaded file. Increase this value if residents need to upload larger documents. |
+| `spring.mail.host` | `localhost` | SMTP server hostname. Set to your provider's address for production. |
+| `spring.mail.port` | `1025` | SMTP port. `1025` is the default for MailHog/Mailpit. Use `587` (STARTTLS) or `465` (SSL) for production. |
+| `spring.mail.properties.mail.smtp.auth` | `false` | Enable SMTP authentication. Set to `true` for production mail providers. |
+| `spring.mail.properties.mail.smtp.starttls.enable` | `false` | Enable STARTTLS encryption. Set to `true` when using port 587 with a real SMTP server. |
+| `jwt.secret` | `${JWT_SECRET}` | Resolved from the environment variable. Must be a valid Base64 string. |
+
+## Running the Backend
+
+<Steps>
+  <Step title="Set your environment variables">
+    Export the required variables in your shell session before running the application:
+
+    ```bash
+    export DB_USER=comunidad_user
+    export DB_PASSWORD=your_db_password
+    export JWT_SECRET=$(openssl rand -base64 32)
+    ```
+  </Step>
+
+  <Step title="Start the development server">
+    From the `backend/` directory, use the Maven wrapper to compile and launch the application:
+
+    ```bash
+    ./mvnw spring-boot:run
+    ```
+
+    You can also inline the environment variables for a one-liner:
+
+    ```bash
+    DB_USER=root DB_PASSWORD=secret JWT_SECRET=mysecretkey ./mvnw spring-boot:run
+    ```
+
+    The server will start on `http://localhost:8081`.
+  </Step>
+
+  <Step title="Build a production JAR">
+    Compile and package the application into a self-contained executable JAR:
+
+    ```bash
+    ./mvnw clean package
+    ```
+
+    Then run it with your environment variables set:
+
+    ```bash
+    java -jar target/comunidad-backend-0.0.1-SNAPSHOT.jar
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  `spring.jpa.hibernate.ddl-auto=update` is convenient during development because it automatically creates or alters tables to match your JPA entities on every startup. For production deployments, consider switching to `validate` and managing schema changes with a dedicated migration tool such as Flyway or Liquibase. This prevents unintended schema modifications and gives you a full audit trail of database changes.
+</Warning>
+
+## Mail Configuration
+
+By default, the application expects a local SMTP development server (such as [MailHog](https://github.com/mailhog/MailHog) or [Mailpit](https://github.com/axllent/mailpit)) listening on `localhost:1025`. These tools capture outgoing emails and display them in a web UI — no real emails are sent.
+
+To connect to a production SMTP provider, update the following properties:
+
+```properties
+spring.mail.host=smtp.your-provider.com
+spring.mail.port=587
+spring.mail.username=your_smtp_user
+spring.mail.password=your_smtp_password
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+```
+
+<Info>
+  Common production SMTP providers include SendGrid, Mailgun, Amazon SES, and Brevo (formerly Sendinblue). Each provides its own `host`, `port`, and credential values.
+</Info>
+
+## Swagger UI and API Docs
+
+The API documentation is automatically generated by [springdoc-openapi](https://springdoc.org/) and is publicly accessible without authentication — no JWT token is required to browse the docs.
+
+| URL | Description |
+|---|---|
+| `http://localhost:8081/swagger-ui/index.html` | Interactive Swagger UI for exploring and testing all endpoints. |
+| `http://localhost:8081/v3/api-docs` | Raw OpenAPI 3 JSON specification, suitable for import into Postman or other API clients. |
+
+<Note>
+  The `/swagger-ui/**`, `/v3/api-docs/**`, and `/api/login` paths are explicitly allowed in `SecurityConfig` without requiring a Bearer token. All other endpoints require a valid JWT in the `Authorization: Bearer <token>` header.
+</Note>
